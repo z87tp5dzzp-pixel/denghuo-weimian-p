@@ -61,8 +61,8 @@ function show(ev) {
     let t = ev.text; if (ev.type === 'say') t = (ev.w ? '（' : '「') + t + (ev.w ? '）' : '」');
     const wasRead = !!persist.read[ev.key]; persist.read[ev.key] = 1; savePersist();
     if (skip && !wasRead) { skip = false; qOn('skip', false); }
-    type(t, skip ? 0 : cfg.speed);
-    if (skip) autoT = setTimeout(advance, 60); else if (auto) autoT = setTimeout(() => { if (!typing) advance(); }, cfg.autoMs + t.length * 25);
+    pages = paginate(t); t = pages.shift();
+    playPage(t);
     return;
   }
   if (ev.type === 'choice') { skip = false; qOn('skip', false); return showChoices(ev); }
@@ -79,9 +79,24 @@ function type(t, speed) {
   typing = setInterval(() => { i += 1; el.textContent = t.slice(0, i); if (i >= t.length) { clearInterval(typing); typing = null; } }, 1000 / Math.max(5, speed));
   el.dataset.full = t;
 }
+let pages = [];
+// iPhone 橫向：過長的一句分頁顯示（不改劇本行數，存檔相容）
+function paginate(t) {
+  const MAX = 120; if (t.length <= MAX + 20) return [t];
+  const parts = t.match(/[^。！？…]*[。！？…]+[」）]*|[^。！？…]+$/g) || [t]; const out = []; let buf = '';
+  for (const p of parts) { if (buf && (buf + p).length > MAX) { out.push(buf); buf = p; } else buf += p; }
+  if (buf) out.push(buf);
+  const fin = []; for (const o of out) { for (let i = 0; i < o.length; i += MAX + 20) fin.push(o.slice(i, i + MAX + 20)); }
+  return fin;
+}
+function playPage(t) {
+  type(t, skip ? 0 : cfg.speed);
+  if (skip) autoT = setTimeout(advance, 60); else if (auto) autoT = setTimeout(() => { if (!typing) advance(); }, cfg.autoMs + t.length * 25);
+}
 function advance() {
   if (!E || !cur) return;
   if (typing) { clearInterval(typing); typing = null; $('#text').textContent = $('#text').dataset.full || $('#text').textContent; return; }
+  if (pages.length && ['say', 'nar', 'mono'].includes(cur.type)) { clearTimeout(autoT); playPage(pages.shift()); return; }
   if (['say', 'nar', 'mono', 'card', 'fx'].includes(cur.type)) show(E.next());
 }
 function showChoices(ev) {
