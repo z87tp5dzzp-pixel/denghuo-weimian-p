@@ -63,7 +63,10 @@ class Engine {
       tier: x => E.v['tier_' + x] || 0, aff: x => E.v['aff_' + x] || 0, chance: p => E.rng() < p,
       guide: x => GUIDES.includes(x), sentinel: x => SENTINELS.includes(x), flag: x => !!E.v[x],
       count: x => (E.v['sex_' + x] || 0), none: () => false,
-      top: (kind, k, not) => { const L = (kind === 'guide' ? GUIDES : kind === 'sentinel' ? SENTINELS : LEADS).filter(x => E.v['met_' + x] && x !== not && !(x === 'arno' && !E.v.a1_arno_truth) && !(E.v['away_' + x] >= E.v.day)); L.sort((a, b) => (E.v['aff_' + b] || 0) - (E.v['aff_' + a] || 0)); return L[k || 0] || null; },
+      pairkey: (a, b) => [a, b].sort().join('_'),
+      nlovers: () => LEADS.filter(x => E.v['lover_' + x]).length,
+      ncolors: () => (E.v.colors || []).length,
+      top: (kind, k, not) => { const L = (kind === 'guide' ? GUIDES : kind === 'sentinel' ? SENTINELS : LEADS).filter(x => E.v['met_' + x] && (kind !== 'lover' || E.v['lover_' + x]) && x !== not && !(x === 'arno' && !E.v.a1_arno_truth) && !(E.v['away_' + x] >= E.v.day)); L.sort((a, b) => (E.v['aff_' + b] || 0) - (E.v['aff_' + a] || 0)); return L[k || 0] || null; },
     };
   }
   newState() {
@@ -155,7 +158,16 @@ class Engine {
       case 'lover': v['lover_' + op.id] = true; v['tier_' + op.id] = Math.max(v['tier_' + op.id], 4); fr.i++; return null;
       case 'load': v.load = Math.max(0, Math.min(130, v.load + op.n)); fr.i++; if (this.ui.hud) this.ui.hud(); return null;
       case 'purify': this.purify(op.ids.map(x => x[0] === '_' ? v[x] : x).filter(Boolean), op.depth); fr.i++; return null;
-      case 'intimate': for (const x of op.ids.map(y => y[0] === '_' ? v[y] : y).filter(Boolean)) v['sex_' + x] = (v['sex_' + x] || 0) + 1; fr.i++; return null;
+      case 'intimate': for (const x of op.ids.map(y => y[0] === '_' ? v[y] : y).filter(Boolean)) {
+          if (x === 'arno' && !v.a1_arno_truth) this.err('arno intimacy before truth @' + fr.sid);
+          if (!v['met_' + x] && !PUBLIC.includes(x)) this.err('intimate with unmet ' + x + ' @' + fr.sid);
+          v['sex_' + x] = (v['sex_' + x] || 0) + 1;
+        } fr.i++; return null;
+      case 'jumpx': {
+        let id = String(this.val(op.e) || '').toUpperCase();
+        if (!this.S.scenes[id]) id = op.fb;
+        this.frames = []; this.calls = []; this.play(id); return null;
+      }
       case 'color': {
         fr.i++;
         const lead = LEADS.find(x => HEART[x] === op.id);
@@ -291,6 +303,8 @@ class Engine {
   }
   nightMenu() {
     const items = LEADS.filter(x => this.v['met_' + x] && (this.v['tier_' + x] || 0) >= 1 && !(this.v['away_' + x] >= this.v.day)).map(x => ({ value: x, label: NAMES[x], sub: GUIDES.includes(x) ? '嚮導' : '哨兵', fresh: !!this.trackNext(x, 'night') }));
+    const lv = items.filter(i => this.v['lover_' + i.value]);
+    if (this.v.poly_ok && lv.length >= 2) items.push({ value: '_two', label: '叫兩個人', sub: '三個人的夜', fresh: lv.some(a => lv.some(b => a.value < b.value && this.trackNext('pair_' + a.value + '_' + b.value, 'night'))) });
     items.push({ value: '_alone', label: '一個人睡', sub: '點燈' });
     this.pending = { type: 'menu', kind: 'night', title: '夜・簽夜班表：今晚叫誰進房？', items }; return this.pending;
   }
@@ -331,16 +345,31 @@ class Engine {
     }
     if (menu === 'night') {
       v.phase = 'night_done';
+      if (value === '_two') {
+        v.phase = 'night';
+        const items = LEADS.filter(x => v['lover_' + x] && !(v['away_' + x] >= v.day)).map(x => ({ value: x, label: NAMES[x], sub: GUIDES.includes(x) ? '嚮導' : '哨兵' }));
+        this.pending = { type: 'menu', kind: 'night2', title: '夜・今晚，叫哪兩個人？', items, max: 2, min: 2 }; return this.pending;
+      }
       if (value === '_alone') { this.play(this.poolPick('night_alone') || 'NIGHT_ALONE'); return this.run(); }
       v._target = value; v['aff_' + value] += 2;
       const id = this.trackNext(value, 'night') || this.poolPick('night_' + value) || this.poolPick('night_any');
+      this.play(id); return this.run();
+    }
+    if (menu === 'night2') {
+      v.phase = 'night_done';
+      const [a, b] = (Array.isArray(value) ? value : []).slice().sort();
+      if (!a || !b) { this.play(this.poolPick('night_alone') || 'NIGHT_ALONE'); return this.run(); }
+      v._target = a; v._target2 = b; v['aff_' + a] += 2; v['aff_' + b] += 2;
+      const id = this.trackNext('pair_' + a + '_' + b, 'night') || this.poolPick('trio_any');
       this.play(id); return this.run();
     }
     return this.run();
   }
   // ===== 存檔
   snapshot() { return deepClone({ v: this.v, frames: this.frames, calls: this.calls, tmp: this.tmp, pending: this.pending }); }
-  restore(s) { const d = deepClone(s); this.v = d.v; this.frames = d.frames; this.calls = d.calls; this.tmp = d.tmp; this.pending = d.pending; return this.pending || this.run(); }
+  restore(s) { const d = deepClone(s); this.v = d.v; this.frames = d.frames; this.calls = d.calls; this.tmp = d.tmp; this.pending = d.pending;
+    if (this.pending && this.pending.type === 'tobe') this.pending = null; // 舊版「待續」存檔：新幕已上線就接著玩
+    return this.pending || this.run(); }
   autosave() { if (this.ui.autosave) this.ui.autosave(); }
 }
 const api = { Engine, LEADS, GUIDES, SENTINELS, PUBLIC, NAMES, HEART, COLOR_NAME, COLOR_HEX, LOC, ACT_END };

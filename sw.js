@@ -1,5 +1,5 @@
-const CACHE = 'dhwmp-49bc44ee67';
-self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', 'index.html', 'style.css?v=49bc44ee67', 'engine.js?v=49bc44ee67', 'ui.js?v=49bc44ee67', 'data/script.json?v=49bc44ee67']).catch(() => {}))); });
+const CACHE = 'dhwmp-c7fa6a82f7';
+self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', 'index.html', 'style.css?v=c7fa6a82f7', 'engine.js?v=c7fa6a82f7', 'ui.js?v=c7fa6a82f7', 'data/script.json?v=c7fa6a82f7']).catch(() => {}))); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('dhwmp-') && k !== CACHE && k !== 'dhwmp-media').map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const req = e.request; if (req.method !== 'GET') return;

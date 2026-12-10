@@ -96,7 +96,7 @@ function showMenu(ev) {
     d.innerHTML = `${it.label}${it.fresh ? '<span class="dot">●</span>' : ''}<small>${it.sub || ''}</small>`;
     d.onclick = e => {
       e.stopPropagation(); if (it.disabled) return;
-      if (ev.kind === 'purify') { const k = sel.indexOf(it.value); if (k >= 0) { sel.splice(k, 1); d.classList.remove('sel'); } else if (sel.length < ev.max) { sel.push(it.value); d.classList.add('sel'); } return; }
+      if (ev.kind === 'purify' || ev.kind === 'night2') { const k = sel.indexOf(it.value); if (k >= 0) { sel.splice(k, 1); d.classList.remove('sel'); } else if (sel.length < ev.max) { sel.push(it.value); d.classList.add('sel'); } return; }
       m.classList.remove('on'); show(E.pick(ev.kind, it.value));
     };
     grid.appendChild(d);
@@ -107,6 +107,13 @@ function showMenu(ev) {
     const none = document.createElement('button'); none.textContent = '今天不疏導'; none.style.background = '#333'; none.onclick = e => { e.stopPropagation(); m.classList.remove('on'); show(E.pick('purify', [], 'hand')); };
     row.append(go, none); m.appendChild(row);
     const tip = document.createElement('div'); tip.style.cssText = 'font-size:19px;color:#bba;margin-top:6px'; tip.textContent = '選一到兩位嚮導（點選以選取）。一位＝負荷小降；兩位一起＝完整疏導。哨兵不能疏導。'; m.appendChild(tip);
+  }
+  if (ev.kind === 'night2') {
+    const row = document.createElement('div'); row.className = 'row';
+    const go = document.createElement('button'); go.textContent = '決定'; go.onclick = e => { e.stopPropagation(); if (sel.length !== 2) { toast('選兩個人'); return; } m.classList.remove('on'); show(E.pick('night2', sel.slice())); };
+    const none = document.createElement('button'); none.textContent = '算了，一個人睡'; none.style.background = '#333'; none.onclick = e => { e.stopPropagation(); m.classList.remove('on'); show(E.pick('night2', [])); };
+    row.append(go, none); m.appendChild(row);
+    const tip = document.createElement('div'); tip.style.cssText = 'font-size:19px;color:#bba;margin-top:6px'; tip.textContent = '選兩位戀人。兩位嚮導＝完整疏導；嚮導＋哨兵＝小降；兩位哨兵＝不降，只是很暖。'; m.appendChild(tip);
   }
   m.classList.add('on');
 }
