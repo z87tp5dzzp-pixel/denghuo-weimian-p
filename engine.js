@@ -164,6 +164,13 @@ class Engine {
           if (!v['met_' + x] && !PUBLIC.includes(x)) this.err('intimate with unmet ' + x + ' @' + fr.sid);
           v['sex_' + x] = (v['sex_' + x] || 0) + 1;
         } fr.i++; return null;
+      case 'callx': {
+        fr.i++; const raw = String(this.val(op.e) || '');
+        let id = this.pools[raw] ? this.poolPick(raw) : raw.toUpperCase();
+        if (!id || !this.S.scenes[id]) id = op.fb === '-' ? null : op.fb;
+        if (id) { this.calls.push(this.frames); this.frames = []; this.play(id); }
+        return null;
+      }
       case 'jumpx': {
         let id = String(this.val(op.e) || '').toUpperCase();
         if (!this.S.scenes[id]) id = op.fb;
@@ -306,6 +313,7 @@ class Engine {
     const items = LEADS.filter(x => this.v['met_' + x] && (this.v['tier_' + x] || 0) >= 1 && !(this.v['away_' + x] >= this.v.day)).map(x => ({ value: x, label: NAMES[x], sub: GUIDES.includes(x) ? '嚮導' : '哨兵', fresh: !!this.trackNext(x, 'night') }));
     const lv = items.filter(i => this.v['lover_' + i.value]);
     if (this.v.poly_ok && lv.length >= 2) items.push({ value: '_two', label: '叫兩個人', sub: '三個人的夜', fresh: lv.some(a => lv.some(b => a.value < b.value && this.trackNext('pair_' + a.value + '_' + b.value, 'night'))) });
+    if (this.v.poly_ok && lv.length >= 3 && (this.v.act || 1) >= 4) items.push({ value: '_three', label: '叫三個人', sub: '四個人的夜', fresh: false });
     items.push({ value: '_alone', label: '一個人睡', sub: '點燈' });
     this.pending = { type: 'menu', kind: 'night', title: '夜・簽夜班表：今晚叫誰進房？', items }; return this.pending;
   }
@@ -351,6 +359,11 @@ class Engine {
         const items = LEADS.filter(x => v['lover_' + x] && !(v['away_' + x] >= v.day)).map(x => ({ value: x, label: NAMES[x], sub: GUIDES.includes(x) ? '嚮導' : '哨兵' }));
         this.pending = { type: 'menu', kind: 'night2', title: '夜・今晚，叫哪兩個人？', items, max: 2, min: 2 }; return this.pending;
       }
+      if (value === '_three') {
+        v.phase = 'night';
+        const items = LEADS.filter(x => v['lover_' + x] && !(v['away_' + x] >= v.day)).map(x => ({ value: x, label: NAMES[x], sub: GUIDES.includes(x) ? '嚮導' : '哨兵' }));
+        this.pending = { type: 'menu', kind: 'night3', title: '夜・今晚，叫哪三個人？', items, max: 3, min: 3 }; return this.pending;
+      }
       if (value === '_alone') { this.play(this.poolPick('night_alone') || 'NIGHT_ALONE'); return this.run(); }
       v._target = value; v['aff_' + value] += 2;
       const id = this.trackNext(value, 'night') || this.poolPick('night_' + value) || this.poolPick('night_any');
@@ -361,8 +374,31 @@ class Engine {
       const [a, b] = (Array.isArray(value) ? value : []).slice().sort();
       if (!a || !b) { this.play(this.poolPick('night_alone') || 'NIGHT_ALONE'); return this.run(); }
       v._target = a; v._target2 = b; v['aff_' + a] += 2; v['aff_' + b] += 2;
-      const id = this.trackNext('pair_' + a + '_' + b, 'night') || this.poolPick('trio_any');
-      this.play(id); return this.run();
+      const id = this.trackNext('pair_' + a + '_' + b, 'night');
+      if (id) { this.play(id); return this.run(); }
+      // 通用三人夜：開場＋兩人各自的故事片段（依人物）＋收尾
+      const open = this.poolPick('trio_any'); const pa = this.poolPick('duo_' + a), pb = this.poolPick('duo_' + b);
+      const close = this.poolPick('trio_close');
+      const ops = [{ t: 'call', id: open }];
+      const tcg = 'cg_end_three_' + a + '_' + b; if (this.S.assets && this.S.assets.cg && this.S.assets.cg[tcg]) ops.push({ t: 'cg', id: tcg });
+      if (pa) ops.push({ t: 'set', var: '_target', op: '=', e: JSON.stringify(a) }, { t: 'set', var: '_target2', op: '=', e: JSON.stringify(b) }, { t: 'call', id: pa });
+      if (pb) ops.push({ t: 'set', var: '_target', op: '=', e: JSON.stringify(b) }, { t: 'set', var: '_target2', op: '=', e: JSON.stringify(a) }, { t: 'call', id: pb });
+      ops.push({ t: 'set', var: '_target', op: '=', e: JSON.stringify(a) }, { t: 'set', var: '_target2', op: '=', e: JSON.stringify(b) });
+      if (this.S.assets && this.S.assets.cg && this.S.assets.cg[tcg]) ops.push({ t: 'cg', id: null });
+      if (close) ops.push({ t: 'call', id: close });
+      this.tmp = { title: '三個人的夜', meta: {}, ops }; this.play('_tmp'); return this.run();
+    }
+    if (menu === 'night3') {
+      v.phase = 'night_done';
+      const sel = (Array.isArray(value) ? value : []).slice();
+      if (sel.length !== 3) { this.play(this.poolPick('night_alone') || 'NIGHT_ALONE'); return this.run(); }
+      const [a, b, c] = sel; v._target = a; v._target2 = b; v._target3 = c; for (const x of sel) v['aff_' + x] += 2;
+      const open = this.poolPick('quad_open'); const close = this.poolPick('quad_close');
+      const ops = [{ t: 'call', id: open }];
+      [[a, b], [b, c], [c, a]].forEach(([x, y]) => { const p = this.poolPick('duo_' + x); if (p) ops.push({ t: 'set', var: '_target', op: '=', e: JSON.stringify(x) }, { t: 'set', var: '_target2', op: '=', e: JSON.stringify(y) }, { t: 'call', id: p }); });
+      ops.push({ t: 'set', var: '_target', op: '=', e: JSON.stringify(a) }, { t: 'set', var: '_target2', op: '=', e: JSON.stringify(b) }, { t: 'set', var: '_target3', op: '=', e: JSON.stringify(c) });
+      if (close) ops.push({ t: 'call', id: close });
+      this.tmp = { title: '四個人的夜', meta: {}, ops }; this.play('_tmp'); return this.run();
     }
     return this.run();
   }
