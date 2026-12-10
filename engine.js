@@ -269,7 +269,7 @@ class Engine {
       for (const x of GUIDES) v['gfat_' + x] = Math.max(0, (v['gfat_' + x] || 0) - 10);
       v.load = Math.min(130, v.load + DAILY_LOAD);
       this.autosave();
-      const id = this.mainFor('morning') || this.poolPick('morning');
+      const id = this.mainFor('morning') || (v.day % 2 === 0 ? this.trackNext('house', 'morning') : null) || this.poolPick('morning');
       if (id) { this.play(id); return null; }
     }
     if (v.phase === 'morning') {
@@ -340,6 +340,15 @@ class Engine {
         const key = sel.length === 2 ? 'pair_' + sel.slice().sort().join('_') : null;
         const id = key ? (this.pools[key] ? this.poolPick(key) : null) : this.trackNext(sel[0], 'purify');
         if (id) { v._target = sel[0]; v._target2 = sel[1]; this.play(id); return this.run(); }
+      }
+      // 個人疏導故事：單一嚮導、非最深層時，優先播放尚未看過的故事場（一次性）
+      if (sel.length === 1 && depth !== 'all') {
+        const st = this.trackNext(sel[0], 'pstory');
+        if (st) {
+          v._target = sel[0]; v._target2 = null;
+          this.tmp = { title: '疏導', meta: {}, ops: [{ t: 'call', id: st }, { t: 'purify', ids: sel, depth }] };
+          this.play('_tmp'); return this.run();
+        }
       }
       // 組合式疏導場
       const ops = [];
