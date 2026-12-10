@@ -112,7 +112,7 @@ class Engine {
     this.err('run guard'); return { type: 'error' };
   }
   text(t) {
-    return t.replace(/\{n\}/g, NAMES[this.v._target] || '').replace(/\{m\}/g, NAMES[this.v._target2] || '').replace(/\{load\}/g, String(this.v.load));
+    return t.replace(/\{n\}/g, NAMES[this.v._target] || '').replace(/\{m\}/g, NAMES[this.v._target2] || '').replace(/\{s\}/g, NAMES[this.v._target3] || '').replace(/\{load\}/g, String(this.v.load));
   }
   label(who) {
     if (this.v.names[who] != null) return this.v.names[who];
