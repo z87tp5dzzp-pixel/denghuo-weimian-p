@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="另一盞燈">
+<title>燈火未眠・另一盞燈</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css?v=8298944e23">
+</head>
+<body>
+<div id="rotate"><div>請把手機橫過來 ↻</div></div>
+<div id="stage">
+  <div id="bg"></div><div id="bg2"></div>
+  <div id="sprites"></div>
+  <div id="cg"></div>
+  <div id="fxlayer"></div>
+  <div id="hud"><div id="date"></div><div id="loadbox"><span id="loadlab">負荷</span><div id="loadbar"><i></i></div><span id="loadnum"></span></div></div>
+  <div id="textbox"><div id="namebox"></div><div id="text"></div><div id="tri">▼</div></div>
+  <div id="qbar"><button data-q="save">存檔</button><button data-q="load">讀檔</button><button data-q="log">紀錄</button><button data-q="auto">自動</button><button data-q="skip">快進</button><button data-q="hide">隱藏</button><button data-q="menu">選單</button></div>
+  <div id="choices"></div>
+  <div id="menu"></div>
+  <div id="title" class="screen">
+    <div class="tt"><div class="t1">燈火未眠</div><div class="t2">另一盞燈</div></div>
+    <div class="tbtns"><button id="b-new">開始遊戲</button><button id="b-cont">繼續</button><button id="b-load">讀取</button><button id="b-gal">圖鑑</button><button id="b-set">設定</button></div>
+    <div class="note">18 禁・全員成年・僅供個人遊玩</div>
+  </div>
+  <div id="panel" class="screen"></div>
+  <div id="toast"></div>
+</div>
+<script src="engine.js?v=8298944e23"></script>
+<script src="ui.js?v=8298944e23"></script>
+</body>
+</html>

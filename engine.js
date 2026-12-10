@@ -1,0 +1,348 @@
+/* 《燈火未眠・另一盞燈》平行篇引擎（UI 無關，node 測試可用） */
+(function (root) {
+'use strict';
+const LEADS = ['kael','rowan','cecil','elio','orion','ash','leo','silas','noa','vex','arno','rainer','theo','cassian','ivan','zane','sol'];
+const GUIDES = ['rowan','cecil','elio','orion','noa','arno','rainer','theo','cassian'];
+const SENTINELS = LEADS.filter(x => !GUIDES.includes(x));
+const PUBLIC = ['kael','rowan'];
+const NAMES = { kael:'凱爾', rowan:'洛恩', cecil:'塞西爾', elio:'艾利歐', orion:'奧瑞恩', ash:'艾許', leo:'利奧', silas:'塞拉斯', noa:'諾亞', vex:'維克斯', arno:'亞諾',
+  rainer:'雷納', theo:'希歐', cassian:'卡西恩', ivan:'伊凡', zane:'澤恩', sol:'索爾',
+  yasi:'亞思', sophia:'蘇菲亞', lily:'莉莉', marcus:'馬可斯', julian:'朱利安', vaughn:'范恩署長', evelyn:'伊芙琳', mora:'莫拉', hana:'漢娜', tobi:'托比', extra:'' };
+const HEART = { kael:'silver_gray', rowan:'hearth_red', cecil:'blue', elio:'green', orion:'purple', ash:'gold', leo:'orange', silas:'white', noa:'pink', vex:'black', arno:'brown',
+  rainer:'wine', theo:'lemon', cassian:'indigo', ivan:'coral', zane:'teal', sol:'olive' };
+const COLOR_NAME = { silver_gray:'銀灰', hearth_red:'爐火的紅', blue:'藍', green:'綠', purple:'紫', gold:'金', orange:'橘', white:'白', pink:'粉', black:'黑', brown:'棕', wine:'酒紅', lemon:'檸檬黃', indigo:'靛', coral:'珊瑚', teal:'青', olive:'橄欖' };
+const COLOR_HEX = { silver_gray:'#c9cdd6', hearth_red:'#d9483b', blue:'#3d7fd9', green:'#4fae6a', purple:'#9b62d6', gold:'#e2b84a', orange:'#ef8a33', white:'#f4f1ea', pink:'#ef8fb5', black:'#2a2730', brown:'#9a6a43',
+  wine:'#8e2343', lemon:'#f0dd5a', indigo:'#3b3f9c', coral:'#f2826a', teal:'#2aa8a0', olive:'#7d8a3c', red:'#c8322b' };
+// 自由行動地點（一人一處）。day＝最早出現的日子；flag＝需要的旗標
+const LOC = {
+  kael:{ name:'訓練場', bg:'bg_training_yard_day', day:1 },
+  rowan:{ name:'燈屋・廚房', bg:'bg_seawall_house_kitchen_day', day:1 },
+  elio:{ name:'醫療室', bg:'bg_medbay_day', day:1 },
+  cecil:{ name:'嚮導塔・辦公室', bg:'bg_cecil_office', day:2 },
+  orion:{ name:'東海堤', bg:'bg_sea_wall_dusk', day:3 },
+  ash:{ name:'燈屋・院子', bg:'bg_seawall_house_yard_day', day:2 },
+  leo:{ name:'燈屋・屋頂', bg:'bg_hq_roof_day', day:2 },
+  silas:{ name:'禮拜堂', bg:'bg_chapel_day', day:4 },
+  noa:{ name:'舊港酒吧', bg:'bg_noa_bar_day', day:5 },
+  vex:{ name:'牆外・燈塔營地', bg:'bg_lighthouse_camp_dusk', day:9, flag:'vex_unlocked' },
+  arno:{ name:'研究部檔案室', bg:'bg_archive_night', day:3, flag:'arno_met_main' },
+  rainer:{ name:'燈屋・二樓練習室', bg:'bg_seawall_house_study_day', day:2 },
+  theo:{ name:'市場・香料舖', bg:'bg_market_day', day:3 },
+  cassian:{ name:'燈屋・地下室', bg:'bg_noa_cellar', day:4 },
+  ivan:{ name:'燈屋・工具間', bg:'bg_seawall_house_porch_day', day:4, flag:'ivan_met_main' },
+  zane:{ name:'東牆牆頂', bg:'bg_city_wall_top_dusk', day:2 },
+  sol:{ name:'士兵墓園', bg:'bg_cemetery_soldiers', day:3 },
+};
+const ACT_END = { 1: 14, 2: 28, 3: 42, 4: 56, 5: 70 };
+const DAILY_LOAD = 7;
+
+function deepClone(o) { return JSON.parse(JSON.stringify(o)); }
+
+class Engine {
+  constructor(script, ui, opts) {
+    this.S = script; this.ui = ui || {}; this.opts = opts || {};
+    this.rng = (opts && opts.rng) || Math.random;
+    this.F = this.makeF();
+    this.index();
+  }
+  index() {
+    this.byDay = {}; this.tracks = {}; this.pools = {};
+    for (const [id, sc] of Object.entries(this.S.scenes)) {
+      const m = sc.meta || {};
+      if (m.day != null) { const k = m.day + ':' + (m.slot || 'morning'); (this.byDay[k] = this.byDay[k] || []).push(id); }
+      if (m.track) { const k = m.track[0] + ':' + (m.at || 'day'); (this.tracks[k] = this.tracks[k] || []).push([m.track[1], id]); }
+      if (m.pool) (this.pools[m.pool] = this.pools[m.pool] || []).push(id);
+    }
+    for (const k in this.tracks) this.tracks[k].sort((a, b) => a[0] - b[0]);
+    for (const k in this.byDay) this.byDay[k].sort((a, b) => ((this.S.scenes[b].meta.priority || 0) - (this.S.scenes[a].meta.priority || 0)));
+  }
+  makeF() {
+    const E = this;
+    return {
+      met: x => !!E.v['met_' + x], lover: x => !!E.v['lover_' + x], seen: x => !!E.v.seen[x],
+      tier: x => E.v['tier_' + x] || 0, aff: x => E.v['aff_' + x] || 0, chance: p => E.rng() < p,
+      guide: x => GUIDES.includes(x), sentinel: x => SENTINELS.includes(x), flag: x => !!E.v[x],
+      count: x => (E.v['sex_' + x] || 0), none: () => false,
+      top: (kind, k, not) => { const L = (kind === 'guide' ? GUIDES : kind === 'sentinel' ? SENTINELS : LEADS).filter(x => E.v['met_' + x] && x !== not && !(x === 'arno' && !E.v.a1_arno_truth) && !(E.v['away_' + x] >= E.v.day)); L.sort((a, b) => (E.v['aff_' + b] || 0) - (E.v['aff_' + a] || 0)); return L[k || 0] || null; },
+    };
+  }
+  newState() {
+    const v = { day: 0, act: 0, phase: 'prologue', load: 40, seen: {}, poolSeen: {}, colors: [], names: {}, door_open: 0, self_count: 0, log: [], diary: [] };
+    for (const x of LEADS) { v['aff_' + x] = 0; v['tier_' + x] = 0; v['gfat_' + x] = 0; v['sex_' + x] = 0; }
+    return v;
+  }
+  ev(expr) {
+    if (!expr) return true;
+    try { return !!(new Function('v', 'F', 'return (' + expr + ');'))(this.v, this.F); }
+    catch (e) { this.err('expr: ' + expr + ' ' + e.message); return false; }
+  }
+  val(expr) { try { return (new Function('v', 'F', 'return (' + expr + ');'))(this.v, this.F); } catch (e) { this.err('val ' + expr); return 0; } }
+  err(m) { (this.errors = this.errors || []).push(m); if (this.ui.error) this.ui.error(m); }
+  // ===== lifecycle
+  start() { this.v = this.newState(); this.frames = []; this.calls = []; this.tmp = null; this.pending = null; this.play('PROLOGUE'); return this.run(); }
+  scene(id) { return id === '_tmp' ? this.tmp : this.S.scenes[id]; }
+  play(id) {
+    const sc = this.scene(id);
+    if (!sc) { this.err('no scene ' + id); return; }
+    if (id !== '_tmp') this.v.seen[id] = true;
+    this.frames = [{ sid: id, path: [], i: 0 }];
+    if (this.ui.sceneStart) this.ui.sceneStart(id, sc);
+  }
+  opsAt(fr) {
+    let ops = this.scene(fr.sid).ops;
+    for (const [oi, b] of fr.path) { const op = ops[oi]; ops = op.t === 'if' ? (b === -1 ? op.else : op.br[b][1]) : op.opts[b].ops; }
+    return ops;
+  }
+  // run until something needs the player. returns event
+  run() {
+    let guard = 0;
+    while (guard++ < 100000) {
+      if (this.pending) return this.pending;
+      if (!this.frames.length) {
+        if (this.calls.length) { const c = this.calls.pop(); this.frames = c; continue; }
+        const e = this.advance(); if (e) return e; continue;
+      }
+      const fr = this.frames[this.frames.length - 1];
+      const ops = this.opsAt(fr);
+      if (fr.i >= ops.length) { this.frames.pop(); continue; }
+      const op = ops[fr.i];
+      const r = this.exec(op, fr);
+      if (r) return r;
+    }
+    this.err('run guard'); return { type: 'error' };
+  }
+  text(t) {
+    return t.replace(/\{n\}/g, NAMES[this.v._target] || '').replace(/\{m\}/g, NAMES[this.v._target2] || '').replace(/\{load\}/g, String(this.v.load));
+  }
+  label(who) {
+    if (this.v.names[who] != null) return this.v.names[who];
+    if (LEADS.includes(who) && !PUBLIC.includes(who) && !this.v['met_' + who]) return '？？？';
+    return NAMES[who] != null ? NAMES[who] : who;
+  }
+  exec(op, fr) {
+    const v = this.v;
+    switch (op.t) {
+      case 'say': case 'nar': case 'mono': {
+        fr.i++;
+        const ev = { type: op.t, text: this.text(op.text), who: op.who, name: op.who ? this.label(op.who) : '', w: op.w, key: fr.sid + '/' + JSON.stringify(fr.path) + '/' + (fr.i - 1) };
+        v.log.push([ev.name, ev.text]); if (v.log.length > 300) v.log.shift();
+        this.pending = ev; return ev;
+      }
+      case 'if': {
+        let k = op.br.findIndex(b => this.ev(b[0]));
+        fr.i++;
+        if (k >= 0) this.frames.push({ sid: fr.sid, path: fr.path.concat([[fr.i - 1, k]]), i: 0 });
+        else if (op.else) this.frames.push({ sid: fr.sid, path: fr.path.concat([[fr.i - 1, -1]]), i: 0 });
+        return null;
+      }
+      case 'choice': {
+        const items = op.opts.map((o, k) => ({ k, text: this.text(o.text), ok: this.ev(o.cond) })).filter(x => x.ok);
+        if (!items.length) { fr.i++; return null; }
+        this.pending = { type: 'choice', items, at: { sid: fr.sid, path: fr.path, i: fr.i } };
+        return this.pending;
+      }
+      case 'set': {
+        const cur = v[op.var] == null ? 0 : v[op.var]; const val = this.val(op.e);
+        v[op.var] = op.op === '=' ? val : op.op === '+=' ? cur + val : cur - val; fr.i++; return null;
+      }
+      case 'jump': this.frames = []; this.calls = []; this.play(op.id); return null;
+      case 'call': fr.i++; this.calls.push(this.frames); this.frames = []; this.play(op.id); return null;
+      case 'return': this.frames = []; return null;
+      case 'met': v['met_' + op.id] = true; fr.i++; if (this.ui.met) this.ui.met(op.id); return null;
+      case 'name': v.names[op.id] = op.label == null ? undefined : op.label; if (op.label == null) delete v.names[op.id]; fr.i++; return null;
+      case 'aff': { const id = (op.id[0] === '_' ? v[op.id] : op.id); v['aff_' + id] = (v['aff_' + id] || 0) + op.n; } fr.i++; return null;
+      case 'tier': { const id = (op.id[0] === '_' ? v[op.id] : op.id); v['tier_' + id] = Math.max(v['tier_' + id] || 0, op.n); } fr.i++; return null;
+      case 'lover': v['lover_' + op.id] = true; v['tier_' + op.id] = Math.max(v['tier_' + op.id], 4); fr.i++; return null;
+      case 'load': v.load = Math.max(0, Math.min(130, v.load + op.n)); fr.i++; if (this.ui.hud) this.ui.hud(); return null;
+      case 'purify': this.purify(op.ids.map(x => x[0] === '_' ? v[x] : x).filter(Boolean), op.depth); fr.i++; return null;
+      case 'intimate': for (const x of op.ids.map(y => y[0] === '_' ? v[y] : y).filter(Boolean)) v['sex_' + x] = (v['sex_' + x] || 0) + 1; fr.i++; return null;
+      case 'color': {
+        fr.i++;
+        const lead = LEADS.find(x => HEART[x] === op.id);
+        if (lead && !v['lover_' + lead]) { this.err('color before lover: ' + op.id + ' @' + fr.sid); return null; }
+        if (!v.colors.includes(op.id)) v.colors.push(op.id);
+        if (this.ui.color) { this.pending = { type: 'fx', fx: 'color', id: op.id }; return this.pending; }
+        return null;
+      }
+      case 'ending': {
+        fr.i++; this.frames = []; this.calls = [];
+        this.pending = { type: 'ending', id: op.id, title: op.title }; return this.pending;
+      }
+      case 'next_day': fr.i++; v.phase = 'night_done'; return null;
+      case 'act': v.act = op.n; fr.i++; return null;
+      case 'end': this.frames = []; this.calls = []; this.pending = { type: 'tobe' }; return this.pending;
+      case 'diary': v.diary.push([v.day, op.text]); fr.i++; return null;
+      case 'wait': case 'fade': case 'flash': case 'shake': case 'sfx':
+      case 'bg': case 'show': case 'hide': case 'cg': case 'bgm': case 'amb': case 'title': case 'date': case 'chapter':
+        fr.i++;
+        if (op.t === 'bg') { v._bg = op.id; v._spr = {}; v._cg = null; }
+        if (op.t === 'show') { v._spr = v._spr || {}; v._spr[op.id] = [op.outfit, op.pos]; }
+        if (op.t === 'hide') { if (op.id === 'all') v._spr = {}; else if (v._spr) delete v._spr[op.id]; }
+        if (op.t === 'cg') v._cg = op.id;
+        if (op.t === 'bgm') v._bgm = op.id;
+        if (op.t === 'date') v._date = op.text;
+        if (this.ui.fx) { const r = this.ui.fx(op); if (r) { this.pending = r; return r; } }
+        return null;
+      default: this.err('op ' + op.t); fr.i++; return null;
+    }
+  }
+  next() { this.pending = null; return this.run(); }
+  choose(k) {
+    const p = this.pending; if (!p || p.type !== 'choice') return this.run();
+    const fr = this.frames[this.frames.length - 1];
+    this.pending = null; fr.i++;
+    this.frames.push({ sid: fr.sid, path: fr.path.concat([[fr.i - 1, k]]), i: 0 });
+    return this.run();
+  }
+  // ===== 疏導規則：只有嚮導降負荷；一位＝小降；兩位＝完整；哨兵不降
+  purify(ids, depth) {
+    const v = this.v; const g = ids.filter(x => GUIDES.includes(x));
+    if (!g.length) return 0;
+    const before = v.load; const floor = Math.max(5, 3 * (v.act || 1));
+    if (g.length === 1) v.load = Math.max(floor, v.load - ({ hand: 6, kiss: 8 }[depth] || 10));
+    else v.load = (depth === 'hand') ? Math.max(floor, v.load - 25) : (depth === 'kiss') ? Math.max(floor, v.load - 35) : Math.max(floor, Math.min(v.load, 12));
+    g.forEach((x, i) => { v['gfat_' + x] = Math.min(100, (v['gfat_' + x] || 0) + (i === 0 ? 12 : 8)); });
+    if (g.length >= 2) v.guided_day = v.day;
+    if (this.ui.hud) this.ui.hud();
+    return before - v.load;
+  }
+  // ===== 一天的循環
+  mainFor(slot) {
+    const list = this.byDay[this.v.day + ':' + slot] || [];
+    return list.find(id => !this.v.seen[id] && this.ev(this.S.scenes[id].meta.when));
+  }
+  poolPick(name) {
+    const list = this.pools[name]; if (!list || !list.length) return null;
+    const ok = list.filter(id => this.ev(this.S.scenes[id].meta.when));
+    if (!ok.length) return null;
+    const ps = this.v.poolSeen[name] = this.v.poolSeen[name] || [];
+    let fresh = ok.filter(id => !ps.includes(id));
+    if (!fresh.length) { this.v.poolSeen[name] = []; fresh = ok; }
+    const id = fresh[Math.floor(this.rng() * fresh.length)];
+    this.v.poolSeen[name].push(id); return id;
+  }
+  trackNext(lead, at) {
+    const list = this.tracks[lead + ':' + at] || [];
+    for (const [, id] of list) {
+      if (this.v.seen[id]) continue;
+      if (this.ev(this.S.scenes[id].meta.when)) return id;
+    }
+    return null;
+  }
+  locOpen(x) {
+    const L = LOC[x]; if (!L) return false;
+    if (this.v.day < L.day) return false;
+    if (L.flag && !this.v[L.flag]) return false;
+    if (this.v['away_' + x] && this.v['away_' + x] >= this.v.day) return false;
+    return true;
+  }
+  advance() {
+    const v = this.v;
+    if (v.phase === 'actstart') v.phase = 'night_done';
+    if (v.phase === 'prologue' || v.phase === 'night_done') {
+      if (v.act && ACT_END[v.act] && v.day >= ACT_END[v.act] && v.phase === 'night_done' && !v._actOpened) {
+        const nx = 'ACT' + (v.act + 1) + '_START';
+        if (this.S.scenes[nx] && !v.seen[nx]) { v.phase = 'actstart'; v._actOpened = true; this.play(nx); return null; }
+        this.pending = { type: 'tobe' }; return this.pending;
+      }
+      v.day += 1; v._actOpened = false; if (!v.act) v.act = 1; v.phase = 'morning';
+      for (const x of GUIDES) v['gfat_' + x] = Math.max(0, (v['gfat_' + x] || 0) - 10);
+      v.load = Math.min(130, v.load + DAILY_LOAD);
+      this.autosave();
+      const id = this.mainFor('morning') || this.poolPick('morning');
+      if (id) { this.play(id); return null; }
+    }
+    if (v.phase === 'morning') {
+      v.phase = 'day';
+      const id = this.mainFor('day');
+      if (id) { this.play(id); v.phase = 'day_done'; return null; }
+      if (v.load >= 100 && this.S.scenes.COLLAPSE) { this.play(this.poolPick('collapse') || 'COLLAPSE'); v.phase = 'day_done'; return null; }
+      return this.hubMenu();
+    }
+    if (v.phase === 'day_done' || v.phase === 'day') {
+      v.phase = 'evening';
+      const id = this.mainFor('evening');
+      if (id) { this.play(id); v.phase = 'evening_done'; return null; }
+      if (v.load >= 100 && this.S.scenes.COLLAPSE) { this.play(this.poolPick('collapse') || 'COLLAPSE'); v.phase = 'evening_done'; return null; }
+      return this.purifyMenu();
+    }
+    if (v.phase === 'evening' || v.phase === 'evening_done') {
+      v.phase = 'night';
+      const id = this.mainFor('night');
+      if (id) { this.play(id); v.phase = 'night_done'; return null; }
+      return this.nightMenu();
+    }
+    if (v.phase === 'night') { v.phase = 'night_done'; return null; }
+    this.err('phase ' + v.phase); v.phase = 'night_done'; return null;
+  }
+  hubMenu() {
+    const items = [];
+    for (const x of LEADS) {
+      if (!this.locOpen(x)) continue;
+      const known = this.v['met_' + x] || PUBLIC.includes(x);
+      items.push({ value: x, label: LOC[x].name, sub: known ? NAMES[x] : '（好像有人在）', fresh: !!this.trackNext(x, 'day') });
+    }
+    items.push({ value: '_rest', label: '待在燈屋，一個人', sub: '' });
+    this.pending = { type: 'menu', kind: 'hub', title: '白天・要去哪裡？', items }; return this.pending;
+  }
+  purifyMenu() {
+    const items = GUIDES.filter(x => this.v['met_' + x] && !(this.v['away_' + x] >= this.v.day) && !(x === 'arno' && !this.v.a1_arno_truth)).map(x => ({ value: x, label: NAMES[x], sub: '疲勞 ' + (this.v['gfat_' + x] || 0), disabled: (this.v['gfat_' + x] || 0) >= 70, tier: this.v['tier_' + x] }));
+    this.pending = { type: 'menu', kind: 'purify', title: '傍晚・疏導（負荷 ' + this.v.load + '）', items, max: 2 }; return this.pending;
+  }
+  nightMenu() {
+    const items = LEADS.filter(x => this.v['met_' + x] && (this.v['tier_' + x] || 0) >= 1 && !(this.v['away_' + x] >= this.v.day)).map(x => ({ value: x, label: NAMES[x], sub: GUIDES.includes(x) ? '嚮導' : '哨兵', fresh: !!this.trackNext(x, 'night') }));
+    items.push({ value: '_alone', label: '一個人睡', sub: '點燈' });
+    this.pending = { type: 'menu', kind: 'night', title: '夜・簽夜班表：今晚叫誰進房？', items }; return this.pending;
+  }
+  depthOptions(sel) {
+    const all = sel.length && sel.every(x => (this.v['tier_' + x] || 0) >= 3);
+    const kiss = sel.length && sel.every(x => (this.v['tier_' + x] || 0) >= 2);
+    return [{ value: 'hand', label: '只要手（表層）' }, { value: 'kiss', label: '額頭和吻（中層）', disabled: !kiss }, { value: 'all', label: '全部，皮膚也要（最深）', disabled: !all }];
+  }
+  pick(menu, value, extra) {
+    const v = this.v; this.pending = null;
+    if (menu === 'hub') {
+      if (value === '_rest') { this.play(this.poolPick('rest') || 'REST'); v.phase = 'day_done'; return this.run(); }
+      v._target = value;
+      const id = this.trackNext(value, 'day') || this.poolPick('day_' + value) || this.poolPick('day_any');
+      v['aff_' + value] += 2;
+      this.play(id); v.phase = 'day_done'; return this.run();
+    }
+    if (menu === 'purify') {
+      const sel = value || []; const depth = extra || 'hand';
+      v.phase = 'evening_done';
+      if (!sel.length) { this.play(this.poolPick('purify_none') || 'PURIFY_NONE'); return this.run(); }
+      for (const x of sel) v['aff_' + x] += sel[0] === x ? 2 : 1;
+      if (depth === 'all') {
+        const key = sel.length === 2 ? 'pair_' + sel.slice().sort().join('_') : null;
+        const id = key ? (this.pools[key] ? this.poolPick(key) : null) : this.trackNext(sel[0], 'purify');
+        if (id) { v._target = sel[0]; v._target2 = sel[1]; this.play(id); return this.run(); }
+      }
+      // 組合式疏導場
+      const ops = [];
+      const open = this.poolPick('purify_open_' + depth) || this.poolPick('purify_open_hand');
+      v._target = sel[0]; v._target2 = sel[1] || null;
+      if (open) ops.push({ t: 'call', id: open });
+      for (const x of sel) { const s = this.poolPick('purify_' + x); if (s) ops.push({ t: 'set', var: '_target', op: '=', e: JSON.stringify(x) }, { t: 'call', id: s }); }
+      const close = this.poolPick(sel.length === 2 ? 'purify_close_pair' : 'purify_close_one');
+      ops.push({ t: 'purify', ids: sel, depth: depth === 'all' ? 'skin' : depth });
+      if (close) ops.push({ t: 'set', var: '_target', op: '=', e: JSON.stringify(sel[0]) }, { t: 'call', id: close });
+      this.tmp = { title: '疏導', meta: {}, ops }; this.play('_tmp'); return this.run();
+    }
+    if (menu === 'night') {
+      v.phase = 'night_done';
+      if (value === '_alone') { this.play(this.poolPick('night_alone') || 'NIGHT_ALONE'); return this.run(); }
+      v._target = value; v['aff_' + value] += 2;
+      const id = this.trackNext(value, 'night') || this.poolPick('night_' + value) || this.poolPick('night_any');
+      this.play(id); return this.run();
+    }
+    return this.run();
+  }
+  // ===== 存檔
+  snapshot() { return deepClone({ v: this.v, frames: this.frames, calls: this.calls, tmp: this.tmp, pending: this.pending }); }
+  restore(s) { const d = deepClone(s); this.v = d.v; this.frames = d.frames; this.calls = d.calls; this.tmp = d.tmp; this.pending = d.pending; return this.pending || this.run(); }
+  autosave() { if (this.ui.autosave) this.ui.autosave(); }
+}
+const api = { Engine, LEADS, GUIDES, SENTINELS, PUBLIC, NAMES, HEART, COLOR_NAME, COLOR_HEX, LOC, ACT_END };
+if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PEngine = api;
+})(this);
