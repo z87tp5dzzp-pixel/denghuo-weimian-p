@@ -8,7 +8,9 @@ let S = null, E = null, cur = null, typing = null, auto = false, skip = false, h
 const persist = Object.assign({ read: {}, cg: {}, endings: {}, met: {} }, JSON.parse(localStorage.getItem(LS + 'persist') || '{}'));
 const cfg = Object.assign({ speed: 35, autoMs: 1600, vol: 0.5 }, JSON.parse(localStorage.getItem(LS + 'cfg') || '{}'));
 function savePersist() { try { localStorage.setItem(LS + 'persist', JSON.stringify(persist)); } catch (e) {} }
-function fit() { const s = Math.min(innerWidth / 1280, innerHeight / 720); stage.style.transform = `translate(-50%,-50%) scale(${s})`; }
+const safe = document.createElement('div'); safe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'; document.body.appendChild(safe);
+function fit() { const cs = getComputedStyle(safe); const L = parseFloat(cs.paddingLeft) || 0, R = parseFloat(cs.paddingRight) || 0, T = parseFloat(cs.paddingTop) || 0, B = parseFloat(cs.paddingBottom) || 0; const w = innerWidth - L - R, h = innerHeight - T - B; const s = Math.min(w / 1280, h / 720); stage.style.left = (L + w / 2) + 'px'; stage.style.top = (T + h / 2) + 'px'; stage.style.transform = `translate(-50%,-50%) scale(${s})`; }
+addEventListener('orientationchange', () => setTimeout(fit, 300));
 addEventListener('resize', fit); fit();
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1600); }
 const A = { bg: id => S.assets.bg[id], cg: id => S.assets.cg[id], spr: k => S.assets.sprites[k], bgm: id => S.assets.bgm[id] };
@@ -46,7 +48,7 @@ const ui = {
     return null;
   },
   hud, sceneStart() {}, met(id) { persist.met[id] = 1; savePersist(); },
-  autosave() { try { const k = (parseInt(localStorage.getItem(LS + 'aidx') || '0') + 1) % 5; localStorage.setItem(LS + 'aidx', k); writeSlot('auto' + k); } catch (e) {} },
+  autosave() { if (E && E.v && E.v._replay) return; try { const k = (parseInt(localStorage.getItem(LS + 'aidx') || '0') + 1) % 5; localStorage.setItem(LS + 'aidx', k); writeSlot('auto' + k); } catch (e) {} },
   error(m) { console.warn(m); }, color: true,
 };
 // ===== flow
@@ -164,8 +166,9 @@ function galPanel(tab) {
   const p = $('#panel'); p.innerHTML = `<button class="x">✕</button><h1>圖鑑</h1><div class="tabs"><button data-t="cg">CG</button><button data-t="end">結局</button><button data-t="who">人物</button></div><div class="gal" style="margin-top:14px"></div>`;
   p.querySelectorAll('.tabs button').forEach(b => { b.classList.toggle('on', b.dataset.t === tab); b.onclick = () => galPanel(b.dataset.t); });
   const g = p.querySelector('.gal');
-  if (tab === 'cg') Object.keys(S.assets.cg).forEach(id => { const d = document.createElement('div'); if (persist.cg[id]) { d.style.backgroundImage = `url(${A.cg(id)})`; d.onclick = () => { const c = $('#cg'); c.style.backgroundImage = `url(${A.cg(id)})`; c.classList.add('on'); p.classList.remove('on'); const back = () => { c.classList.remove('on'); c.style.pointerEvents = ''; c.removeEventListener('click', back); p.classList.add('on'); }; c.style.pointerEvents = 'auto'; c.addEventListener('click', back); }; } else d.textContent = '？'; g.appendChild(d); });
-  if (tab === 'end') { const es = Object.entries(persist.endings); g.innerHTML = es.length ? es.map(([k, e]) => `<div>${e.t || k}</div>`).join('') : '<div>還沒有結局</div>'; }
+  const head = p.querySelector('h1');
+  if (tab === 'cg') { const ids = Object.keys(S.assets.cg); head.textContent = `圖鑑・CG ${ids.filter(i => persist.cg[i]).length} / ${ids.length}`; ids.forEach(id => { const d = document.createElement('div'); if (persist.cg[id]) { d.style.backgroundImage = `url(${(S.assets.th && S.assets.th[id]) || A.cg(id)})`; d.onclick = () => { const c = $('#cg'); c.style.backgroundImage = `url(${A.cg(id)})`; c.classList.add('on'); p.classList.remove('on'); const back = () => { c.classList.remove('on'); c.style.pointerEvents = ''; c.removeEventListener('click', back); p.classList.add('on'); }; c.style.pointerEvents = 'auto'; c.addEventListener('click', back); }; } else d.textContent = '？'; g.appendChild(d); }); }
+  if (tab === 'end') { const all = S.endings || {}; const ids = Object.keys(all); head.textContent = `圖鑑・結局 ${ids.filter(i => persist.endings[i]).length} / ${ids.length}`; g.classList.add('ends'); ids.forEach(id => { const d = document.createElement('div'); if (persist.endings[id]) { d.innerHTML = `${all[id].title || id}<small>點一下回想</small>`; d.onclick = () => { p.classList.remove('on'); $('#title').classList.remove('on'); startEngine(); show(E.replay(all[id].sid)); redraw(); }; } else d.textContent = '？？？'; g.appendChild(d); }); }
   if (tab === 'who') P.LEADS.forEach(x => { const d = document.createElement('div'); const known = persist.met[x] || P.PUBLIC.includes(x); d.textContent = known ? P.NAMES[x] + '（' + (P.GUIDES.includes(x) ? '嚮導' : '哨兵') + '）' : '？？？'; g.appendChild(d); });
   p.querySelector('.x').onclick = () => p.classList.remove('on'); p.classList.add('on');
 }

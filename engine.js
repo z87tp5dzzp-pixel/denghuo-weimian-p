@@ -82,6 +82,7 @@ class Engine {
   val(expr) { try { return (new Function('v', 'F', 'return (' + expr + ');'))(this.v, this.F); } catch (e) { this.err('val ' + expr); return 0; } }
   err(m) { (this.errors = this.errors || []).push(m); if (this.ui.error) this.ui.error(m); }
   // ===== lifecycle
+  replay(sid) { this.v = this.newState(); this.v._replay = 1; this.frames = []; this.calls = []; this.tmp = null; this.pending = null; this.play(sid); return this.run(); }
   start() { this.v = this.newState(); this.frames = []; this.calls = []; this.tmp = null; this.pending = null; this.play('PROLOGUE'); return this.run(); }
   scene(id) { return id === '_tmp' ? this.tmp : this.S.scenes[id]; }
   play(id) {
