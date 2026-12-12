@@ -106,3 +106,13 @@ html,body{height:100dvh}
 #stage.small #menu .grid .it{font-size:24px}
 #stage.small #hud{font-size:22px}
 #menu{z-index:20}
+
+/* t383u 圖鑑 CG 分類（尺寸為舞台座標；手機橫向縮放約 0.5，故按鈕要放大才好點） */
+.subtabs,.chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.subtabs button,.chips button{min-height:64px;padding:8px 22px;font-size:26px;background:#1a1416;color:#ddd;border:1px solid #fff3;border-radius:34px;display:inline-flex;align-items:center;gap:8px;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.subtabs button small,.chips button small{font-size:19px;color:#bba}
+.subtabs button.on,.chips button.on{border-color:#ff6b5e;color:#ff6b5e;background:#2a1618}
+.chips{margin-top:10px}.chips button{min-height:58px;font-size:23px;padding:6px 18px}.chips button small{font-size:17px}
+.gal:not(.ends){grid-template-columns:repeat(4,1fr)}
+.gal:not(.ends) div{height:auto;aspect-ratio:16/9;cursor:pointer;justify-content:center;align-items:center;color:#665;font-size:28px}
+#cg.big{z-index:60}

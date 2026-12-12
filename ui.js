@@ -188,13 +188,39 @@ function logPanel() {
   p.querySelector('.log').innerHTML = (E.v.log || []).slice(-150).map(([n, t]) => `<p>${n ? `<b>${n}</b>` : ''}${t}</p>`).join('');
   p.querySelector('.x').onclick = () => p.classList.remove('on'); p.classList.add('on'); p.scrollTop = 1e9;
 }
+let galCat = 'all', galWho = '';
 function galPanel(tab) {
   tab = tab || 'cg';
   const p = $('#panel'); p.innerHTML = `<button class="x">✕</button><h1>圖鑑</h1><div class="tabs"><button data-t="cg">CG</button><button data-t="end">結局</button><button data-t="who">人物</button></div><div class="gal" style="margin-top:14px"></div>`;
   p.querySelectorAll('.tabs button').forEach(b => { b.classList.toggle('on', b.dataset.t === tab); b.onclick = () => galPanel(b.dataset.t); });
   const g = p.querySelector('.gal');
   const head = p.querySelector('h1');
-  if (tab === 'cg') { const ids = Object.keys(S.assets.cg); head.textContent = `圖鑑・CG ${ids.filter(i => persist.cg[i]).length} / ${ids.length}`; ids.forEach(id => { const d = document.createElement('div'); if (persist.cg[id]) { d.style.backgroundImage = `url(${(S.assets.th && S.assets.th[id]) || A.cg(id)})`; d.onclick = () => { const c = $('#cg'); c.style.backgroundImage = `url(${A.cg(id)})`; c.classList.add('on'); p.classList.remove('on'); const back = () => { c.classList.remove('on'); c.style.pointerEvents = ''; c.removeEventListener('click', back); p.classList.add('on'); }; c.style.pointerEvents = 'auto'; c.addEventListener('click', back); }; } else d.textContent = '？'; g.appendChild(d); }); }
+  if (tab === 'cg') {
+    const cc = S.cgcat || {}, ids = Object.keys(S.assets.cg), un = id => !!persist.cg[id];
+    const catOf = id => (cc[id] || ['main', []])[0], whoOf = id => (cc[id] || ['main', []])[1] || [];
+    const known = x => !!(persist.met[x] || P.PUBLIC.includes(x) || ids.some(i => un(i) && whoOf(i).includes(x)));
+    const CATS = [['all', '全部'], ['main', '主線與日常'], ['solo', '單人角色'], ['multi', '雙人與多人']];
+    const inCat = (id, c) => c === 'all' || catOf(id) === c;
+    if (!CATS.some(c => c[0] === galCat)) galCat = 'all';
+    const sub = document.createElement('div'); sub.className = 'subtabs';
+    CATS.forEach(([k, label]) => { const list = ids.filter(i => inCat(i, k)); const b = document.createElement('button'); b.className = k === galCat ? 'on' : ''; b.innerHTML = `${label}<small>${list.filter(un).length}/${list.length}</small>`; b.onclick = () => { galCat = k; galWho = ''; galPanel('cg'); }; sub.appendChild(b); });
+    p.insertBefore(sub, g);
+    const cur = ids.filter(i => inCat(i, galCat));
+    if (galCat === 'solo' || galCat === 'multi') {
+      const ppl = [...new Set(cur.flatMap(whoOf))].filter(known).sort((a, b) => P.LEADS.indexOf(a) - P.LEADS.indexOf(b));
+      const hid = cur.filter(i => whoOf(i).some(x => !known(x)));
+      if (galWho && !ppl.includes(galWho) && galWho !== '?') galWho = '';
+      const row = document.createElement('div'); row.className = 'chips';
+      const chip = (k, label, n, t) => { const b = document.createElement('button'); b.className = k === galWho ? 'on' : ''; b.innerHTML = t == null ? label : `${label}<small>${n}/${t}</small>`; b.onclick = () => { galWho = k; galPanel('cg'); }; row.appendChild(b); };
+      chip('', '全部角色', cur.filter(un).length, cur.length);
+      ppl.forEach(x => { const l = cur.filter(i => whoOf(i).includes(x)); chip(x, P.NAMES[x], l.filter(un).length, l.length); });
+      if (hid.length) chip('?', '？？？');
+      p.insertBefore(row, g);
+    } else galWho = '';
+    const list = cur.filter(i => !galWho || (galWho === '?' ? whoOf(i).some(x => !known(x)) : whoOf(i).includes(galWho)));
+    head.textContent = `圖鑑・CG ${ids.filter(un).length} / ${ids.length}`;
+    list.forEach(id => { const d = document.createElement('div'); if (un(id)) { d.style.backgroundImage = `url(${(S.assets.th && S.assets.th[id]) || A.cg(id)})`; d.onclick = () => { const c = $('#cg'); c.style.backgroundImage = `url(${A.cg(id)})`; c.classList.add('on', 'big'); p.classList.remove('on'); const back = () => { c.classList.remove('on', 'big'); c.style.pointerEvents = ''; c.removeEventListener('click', back); p.classList.add('on'); }; c.style.pointerEvents = 'auto'; c.addEventListener('click', back); }; } else d.textContent = '？'; g.appendChild(d); });
+  }
   if (tab === 'end') { const all = S.endings || {}; const ids = Object.keys(all); head.textContent = `圖鑑・結局 ${ids.filter(i => persist.endings[i]).length} / ${ids.length}`; g.classList.add('ends'); ids.forEach(id => { const d = document.createElement('div'); if (persist.endings[id]) { d.innerHTML = `${all[id].title || id}<small>點一下回想</small>`; d.onclick = () => { p.classList.remove('on'); $('#title').classList.remove('on'); startEngine(); show(E.replay(all[id].sid)); redraw(); }; } else d.textContent = '？？？'; g.appendChild(d); }); }
   if (tab === 'who') P.LEADS.forEach(x => { const d = document.createElement('div'); const known = persist.met[x] || P.PUBLIC.includes(x); d.textContent = known ? P.NAMES[x] + '（' + (P.GUIDES.includes(x) ? '嚮導' : '哨兵') + '）' : '？？？'; g.appendChild(d); });
   p.querySelector('.x').onclick = () => p.classList.remove('on'); p.classList.add('on');
