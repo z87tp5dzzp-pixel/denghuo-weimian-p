@@ -77,3 +77,32 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:"Ping
 .tabs button{font-size:26px;padding:10px 22px}
 html,body{height:100dvh}
 #stage{padding:0}
+
+/* ===== t371u/t372u：比照前作（v2）的字級與立繪構圖 ===== */
+/* 立繪：與 v2 相同——容器高 96%，立繪高 104%（多人 92%），底部 -4%，以中心點定位 */
+#sprites{position:absolute;left:0;right:0;bottom:0;height:96%;pointer-events:none}
+#sprites img{bottom:-4%;height:104%;width:auto;transform:translateX(-50%)}
+#sprites.many img{height:92%}
+/* 對話框：v2 的全寬底部文字窗（桌機 185 高、字 22；手機 small 240 高、字 30） */
+#textbox{left:0;right:0;bottom:0;min-height:0;height:185px;padding:0;border:0;border-radius:0;border-top:1px solid #c8322b66;
+  background:linear-gradient(180deg,#08091000 0,#080910cc 22px,#06070feb 100%);font-size:22px;line-height:1.6;letter-spacing:0}
+#text{position:absolute;left:268px;top:50px;width:744px;white-space:pre-wrap;word-break:break-all;text-shadow:0 1px 2px #000}
+#namebox{left:240px;top:-22px;font-size:30px;letter-spacing:.1em;padding:4px 22px 5px;background:linear-gradient(180deg,#1a1416,#0d0c10)}
+#tri{right:40px;bottom:40px;font-size:16px}
+#qbar{right:0;left:0;bottom:0;justify-content:center;gap:4px;z-index:30}
+#qbar button{font-size:15px;padding:6px 12px 4px;background:transparent;border:0;color:#b9b3ad}
+#qbar button.on{color:#fff;text-shadow:0 0 8px #c8322b}
+#qbar button:disabled{opacity:.35}
+#hud{font-size:18px}
+#choices button,#menu .it{font-size:22px;padding:10px 32px}
+#menu h2{font-size:24px}
+#menu .grid .it{font-size:20px}
+#stage.small #textbox{height:240px}
+#stage.small #text{left:90px;width:1100px;font-size:30px;top:46px}
+#stage.small #namebox{left:80px;font-size:36px}
+#stage.small #qbar button{font-size:20px;padding:12px 22px 6px}
+#stage.small #choices button,#menu .it{font-size:27px}
+#stage.small #choices button{min-height:64px}
+#stage.small #menu .grid .it{font-size:24px}
+#stage.small #hud{font-size:22px}
+#menu{z-index:20}

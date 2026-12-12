@@ -12,6 +12,8 @@ const safe = document.createElement('div'); safe.style.cssText = 'position:fixed
 function fit() { const cs = getComputedStyle(safe); const L = parseFloat(cs.paddingLeft) || 0, R = parseFloat(cs.paddingRight) || 0, T = parseFloat(cs.paddingTop) || 0, B = parseFloat(cs.paddingBottom) || 0; const w = innerWidth - L - R, h = innerHeight - T - B; const s = Math.min(w / 1280, h / 720); stage.style.left = (L + w / 2) + 'px'; stage.style.top = (T + h / 2) + 'px'; stage.style.transform = `translate(-50%,-50%) scale(${s})`; }
 addEventListener('orientationchange', () => setTimeout(fit, 300));
 addEventListener('resize', fit); fit();
+function fitSmall() { const coarse = matchMedia('(pointer: coarse)').matches; stage.classList.toggle('small', coarse && Math.min(screen.width, screen.height) < 600); }
+addEventListener('resize', fitSmall); fitSmall();
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1600); }
 const A = { bg: id => S.assets.bg[id], cg: id => S.assets.cg[id], spr: k => S.assets.sprites[k], bgm: id => S.assets.bgm[id] };
 // audio
@@ -25,8 +27,9 @@ function drawSprites() {
   const box = $('#sprites'); box.innerHTML = ''; const sp = (E && E.v._spr) || {};
   for (const [id, [outfit, pos]] of Object.entries(sp)) {
     const src = A.spr(id + '_' + outfit); if (!src) continue;
-    const im = document.createElement('img'); im.src = src; im.style.left = `calc(${POS[pos] || 50}% - 320px)`; box.appendChild(im);
+    const im = document.createElement('img'); im.src = src; im.style.left = `${POS[pos] || 50}%`; box.appendChild(im);
   }
+  box.classList.toggle('many', Object.keys(sp).length >= 3);
 }
 function setCg(id) { const c = $('#cg'); if (id && A.cg(id)) { c.style.backgroundImage = `url(${A.cg(id)})`; c.classList.add('on'); persist.cg[id] = 1; savePersist(); } else c.classList.remove('on'); }
 function hud() {
@@ -53,7 +56,7 @@ const ui = {
 };
 // ===== flow
 function show(ev) {
-  cur = ev; clearTimeout(autoT);
+  cur = ev; clearTimeout(autoT); setTimeout(chSync, 0);
   $('#choices').classList.remove('on'); $('#menu').classList.remove('on');
   if (!ev) return;
   if (ev.type === 'say' || ev.type === 'nar' || ev.type === 'mono') {
@@ -65,8 +68,8 @@ function show(ev) {
     playPage(t);
     return;
   }
-  if (ev.type === 'choice') { skip = false; qOn('skip', false); return showChoices(ev); }
-  if (ev.type === 'menu') { skip = false; qOn('skip', false); return showMenu(ev); }
+  if (ev.type === 'choice') { skip = false; qOn('skip', false); chPush(); return showChoices(ev); }
+  if (ev.type === 'menu') { skip = false; qOn('skip', false); if (!depthOpen) chPush(); return showMenu(ev); }
   if (ev.type === 'card') { $('#namebox').textContent = ''; type('【' + ev.text + '】', 0); return; }
   if (ev.type === 'fx' && ev.fx === 'color') return colorFx(ev.id);
   if (ev.type === 'ending') return endCard(ev);
@@ -141,7 +144,9 @@ function showMenu(ev) {
   }
   m.classList.add('on');
 }
+let depthOpen = false;
 function depthMenu(sel) {
+  depthOpen = true; setTimeout(() => { depthOpen = false; }, 0);
   const m = $('#menu'); m.innerHTML = `<h2>要走到多深？（${sel.map(x => P.NAMES[x]).join('、')}）</h2>`;
   E.depthOptions(sel).forEach(o => {
     const d = document.createElement('div'); d.className = 'it' + (o.disabled ? ' dis' : ''); d.innerHTML = o.label + (o.disabled ? '<small>（還沒到這一步）</small>' : '');
@@ -160,7 +165,7 @@ function endCard(ev) {
   p.classList.add('on'); $('#endback').onclick = () => { p.classList.remove('on'); toTitle(); };
 }
 // ===== save/load
-function writeSlot(k) { const snap = E.snapshot(); const meta = { t: Date.now(), d: $('#date').textContent, bg: E.v._bg, txt: (cur && cur.text || '').slice(0, 40) }; localStorage.setItem(LS + 'save_' + k, JSON.stringify({ meta, snap })); }
+function writeSlot(k) { const snap = E.snapshot(); const meta = { t: Date.now(), d: $('#date').textContent, bg: E.v._bg, txt: (cur && cur.text || '').slice(0, 40) }; localStorage.setItem(LS + 'save_' + k, JSON.stringify({ meta, snap, ch: CH, disp: dispText() })); }
 function readSlot(k) { try { return JSON.parse(localStorage.getItem(LS + 'save_' + k)); } catch (e) { return null; } }
 function slotPanel(mode) {
   const p = $('#panel'); p.innerHTML = `<button class="x">✕</button><h1>${mode === 'save' ? '存檔' : '讀檔'}</h1><div class="slots"></div>`;
@@ -172,7 +177,7 @@ function slotPanel(mode) {
     d.innerHTML = s ? `<div class="th" style="background-image:url(${A.bg(s.meta.bg) || ''})"></div><span><b>${nm}</b><br>${s.meta.d}<br>${new Date(s.meta.t).toLocaleString('zh-TW', { hour12: false })}<br>${s.meta.txt}</span>` : `<span><b>${nm}</b><br>（空）</span>`;
     d.onclick = () => {
       if (mode === 'save') { writeSlot(k); toast('已存檔'); slotPanel('save'); }
-      else if (s) { p.classList.remove('on'); $('#title').classList.remove('on'); startEngine(); show(E.restore(s.snap)); redraw(); }
+      else if (s) { p.classList.remove('on'); $('#title').classList.remove('on'); startEngine(); chLoadFrom(s); const r = E.restore(s.snap); redraw(); show(r); if (r && ['choice', 'menu'].includes(r.type)) setDisp(s.disp || lastLog()); chSync(); }
     };
     box.appendChild(d);
   });
@@ -215,7 +220,7 @@ function gameMenu() {
 function qOn(q, on) { const b = document.querySelector(`#qbar [data-q=${q}]`); if (b) b.classList.toggle('on', on); }
 document.querySelectorAll('#qbar button').forEach(b => b.addEventListener('click', e => {
   e.stopPropagation(); const q = b.dataset.q;
-  if (q === 'save') slotPanel('save'); else if (q === 'load') slotPanel('load'); else if (q === 'log') logPanel(); else if (q === 'menu') gameMenu();
+  if (q === 'prev') prevChoice(); else if (q === 'save') slotPanel('save'); else if (q === 'load') slotPanel('load'); else if (q === 'log') logPanel(); else if (q === 'menu') gameMenu();
   else if (q === 'auto') { auto = !auto; qOn('auto', auto); if (auto && !typing) advance(); }
   else if (q === 'skip') { skip = !skip; qOn('skip', skip); if (skip) advance(); }
   else if (q === 'hide') { hidden = true; $('#textbox').classList.add('hidden'); $('#qbar').style.display = 'none'; }
@@ -227,14 +232,48 @@ stage.addEventListener('click', e => {
   if (auto) { auto = false; qOn('auto', false); }
   advance();
 });
+function lastLog() { const l = (E && E.v.log || []).slice(-1)[0]; return l ? { t: l[1], n: l[0] } : null; }
+function dispText() { return { t: $('#text').dataset.full || $('#text').textContent, n: $('#namebox').textContent, mono: $('#textbox').classList.contains('mono') }; }
+function setDisp(d) { if (!d) return; $('#namebox').textContent = d.n || ''; $('#textbox').classList.toggle('mono', !!d.mono); type(d.t || '', 0); $('#text').dataset.full = d.t || ''; }
+// ===== 上個選項（t373u）：每個選擇點出現時記錄完整狀態 =====
+let CH = []; const CH_MAX = 30;
+function chKey(snap) { const p = snap && snap.pending; if (!p) return ''; if (p.type === 'choice') return 'c:' + JSON.stringify(p.at); return 'm:' + p.kind + ':' + (snap.v && snap.v.day) + ':' + (snap.v && snap.v.phase); }
+function chPush() {
+  if (!E || !E.pending || !['choice', 'menu'].includes(E.pending.type)) return;
+  const snap = E.snapshot(); snap.disp = dispText(); const k = chKey(snap);
+  if (CH.length && CH[CH.length - 1].k === k) { CH[CH.length - 1].snap = snap; chSync(); return; }
+  CH.push({ k, snap }); if (CH.length > CH_MAX) CH.splice(0, CH.length - CH_MAX); chSync();
+}
+function chAvail() {
+  if (!E || !E.pending) return 0;
+  const onChoice = ['choice', 'menu'].includes(E.pending.type);
+  if (onChoice && CH.length && CH[CH.length - 1].k === chKey({ pending: E.pending, v: E.v })) return CH.length - 1;
+  return CH.length;
+}
+function chSync() { const b = document.querySelector('#qbar [data-q=prev]'); if (b) b.disabled = chAvail() < 1; }
+function prevChoice() {
+  if (!E || chAvail() < 1) { toast('沒有可以返回的選項了'); return; }
+  const onChoice = E.pending && ['choice', 'menu'].includes(E.pending.type);
+  if (onChoice && CH.length && CH[CH.length - 1].k === chKey({ pending: E.pending, v: E.v })) CH.pop();
+  const t = CH.pop(); if (!t) return;
+  clearTimeout(autoT); clearInterval(typing); typing = null; pages = []; auto = false; skip = false; qOn('auto', false); qOn('skip', false);
+  $('#panel').classList.remove('on');
+  const cp = JSON.parse(JSON.stringify(t.snap));
+  const p = E.restore(cp);
+  redraw(); show(p); if (p && ['choice', 'menu'].includes(p.type)) setDisp(cp.disp); chSync();
+  try { localStorage.setItem(LS + 'ch', JSON.stringify(CH)); } catch (e) {}
+  ui.autosave();
+}
+function chSaveInto(o) { o.ch = CH; }
+function chLoadFrom(o) { CH = (o && Array.isArray(o.ch)) ? o.ch.slice(-CH_MAX) : []; chSync(); }
 function startEngine() { E = new P.Engine(S, ui); }
 function toTitle() { $('#menu').classList.remove('on'); $('#choices').classList.remove('on'); $('#title').classList.add('on'); playBgm('bgm_title_dreams'); }
-$('#b-new').onclick = () => { $('#title').classList.remove('on'); startEngine(); show(E.start()); hud(); };
-$('#b-cont').onclick = () => { let best = null; for (let i = 0; i < 5; i++) { const s = readSlot('auto' + i); if (s && (!best || s.meta.t > best.meta.t)) best = s; } for (let i = 1; i <= 24; i++) { const s = readSlot(String(i)); if (s && (!best || s.meta.t > best.meta.t)) best = s; } if (!best) return toast('沒有存檔'); $('#title').classList.remove('on'); startEngine(); show(E.restore(best.snap)); redraw(); };
+$('#b-new').onclick = () => { $('#title').classList.remove('on'); CH = []; startEngine(); show(E.start()); hud(); };
+$('#b-cont').onclick = () => { let best = null; for (let i = 0; i < 5; i++) { const s = readSlot('auto' + i); if (s && (!best || s.meta.t > best.meta.t)) best = s; } for (let i = 1; i <= 24; i++) { const s = readSlot(String(i)); if (s && (!best || s.meta.t > best.meta.t)) best = s; } if (!best) return toast('沒有存檔'); $('#title').classList.remove('on'); startEngine(); chLoadFrom(best); const r = E.restore(best.snap); redraw(); show(r); if (r && ['choice', 'menu'].includes(r.type)) setDisp(best.disp || lastLog()); chSync(); };
 $('#b-load').onclick = () => slotPanel('load');
 $('#b-gal').onclick = () => galPanel();
 $('#b-set').onclick = setPanel;
 fetch('data/script.json?v=__VER__').then(r => r.json()).then(d => { S = d; toTitle(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-window.__ui = { get E() { return E; } };
+window.__ui = { get E() { return E; }, CH() { return CH; } };
 })();
