@@ -241,6 +241,11 @@ class Engine {
     const id = fresh[Math.floor(this.rng() * fresh.length)];
     this.v.poolSeen[name].push(id); return id;
   }
+  freshPick(name) {
+    const list = this.pools[name]; if (!list) return null;
+    const ok = list.filter(id => !this.v.seen[id] && this.ev(this.S.scenes[id].meta.when));
+    return ok.length ? ok[Math.floor(this.rng() * ok.length)] : null;
+  }
   trackNext(lead, at) {
     const list = this.tracks[lead + ':' + at] || [];
     for (const [, id] of list) {
@@ -338,8 +343,19 @@ class Engine {
       for (const x of sel) v['aff_' + x] += sel[0] === x ? 2 : 1;
       if (depth === 'all') {
         const key = sel.length === 2 ? 'pair_' + sel.slice().sort().join('_') : null;
-        const id = key ? (this.pools[key] ? this.poolPick(key) : null) : this.trackNext(sel[0], 'purify');
+        if (key) { v._target = sel[0]; v._target2 = sel[1]; }
+        const id = key ? this.freshPick(key) : this.trackNext(sel[0], 'purify');
         if (id) { v._target = sel[0]; v._target2 = sel[1]; this.play(id); return this.run(); }
+      }
+      // t384u：兩位嚮導一起疏導的故事場（一次性，先播沒看過的）
+      if (sel.length === 2) {
+        v._target = sel[0]; v._target2 = sel[1];
+        const st = this.freshPick(depth === 'all' ? 'pstory_pair_all' : 'pstory_pair');
+        if (st) {
+          v._target = sel[0]; v._target2 = sel[1];
+          this.tmp = { title: '疏導', meta: {}, ops: [{ t: 'call', id: st }, { t: 'purify', ids: sel, depth: depth === 'all' ? 'skin' : depth }] };
+          this.play('_tmp'); return this.run();
+        }
       }
       // 個人疏導故事：單一嚮導、非最深層時，優先播放尚未看過的故事場（一次性）
       if (sel.length === 1 && depth !== 'all') {

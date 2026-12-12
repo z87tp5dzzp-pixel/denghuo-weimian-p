@@ -165,7 +165,32 @@ function endCard(ev) {
   p.classList.add('on'); $('#endback').onclick = () => { p.classList.remove('on'); toTitle(); };
 }
 // ===== save/load
-function writeSlot(k) { const snap = E.snapshot(); const meta = { t: Date.now(), d: $('#date').textContent, bg: E.v._bg, txt: (cur && cur.text || '').slice(0, 40) }; localStorage.setItem(LS + 'save_' + k, JSON.stringify({ meta, snap, ch: CH, disp: dispText() })); }
+// t385u：存檔瘦身——舊版每個存檔都塞了 30 份完整快照（含對話紀錄），iPhone Safari 5MB 上限會爆
+const LOG_KEEP = 40, CH_SLOT = 2, CH_AUTO = 1;
+function slim(snap, n) { if (!snap || !snap.v) return snap; const o = Object.assign({}, snap); o.v = Object.assign({}, snap.v); if (Array.isArray(o.v.log)) o.v.log = n ? o.v.log.slice(-n) : []; return o; }
+function slimCh(list, n) { return (Array.isArray(list) ? list.slice(-n) : []).map(c => ({ k: c.k, snap: slim(c.snap, 0) })); }
+function lsSet(k, val) {
+  try { localStorage.setItem(k, val); return true; } catch (e) {}
+  compactSaves(true);
+  try { localStorage.setItem(k, val); return true; } catch (e) { return false; }
+}
+function compactSaves(hard) {
+  try { localStorage.removeItem(LS + 'ch'); } catch (e) {}
+  const keys = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(LS + 'save_')) keys.push(k); }
+  for (const k of keys) {
+    try {
+      const raw = localStorage.getItem(k); const o = JSON.parse(raw); if (!o || !o.snap) continue;
+      const auto = k.includes('save_auto');
+      o.snap = slim(o.snap, hard ? 20 : LOG_KEEP); o.ch = hard ? [] : slimCh(o.ch, auto ? CH_AUTO : CH_SLOT);
+      const out = JSON.stringify(o); if (out.length < raw.length) { localStorage.removeItem(k); localStorage.setItem(k, out); }
+    } catch (e) {}
+  }
+}
+function writeSlot(k) {
+  const auto = String(k).startsWith('auto');
+  const snap = slim(E.snapshot(), LOG_KEEP); const meta = { t: Date.now(), d: $('#date').textContent, bg: E.v._bg, txt: (cur && cur.text || '').slice(0, 40) };
+  return lsSet(LS + 'save_' + k, JSON.stringify({ meta, snap, ch: slimCh(CH, auto ? CH_AUTO : CH_SLOT), disp: dispText() }));
+}
 function readSlot(k) { try { return JSON.parse(localStorage.getItem(LS + 'save_' + k)); } catch (e) { return null; } }
 function slotPanel(mode) {
   const p = $('#panel'); p.innerHTML = `<button class="x">✕</button><h1>${mode === 'save' ? '存檔' : '讀檔'}</h1><div class="slots"></div>`;
@@ -176,7 +201,7 @@ function slotPanel(mode) {
     const nm = k.startsWith('auto') ? '自動 ' + (+k.slice(4) + 1) : '欄 ' + k;
     d.innerHTML = s ? `<div class="th" style="background-image:url(${A.bg(s.meta.bg) || ''})"></div><span><b>${nm}</b><br>${s.meta.d}<br>${new Date(s.meta.t).toLocaleString('zh-TW', { hour12: false })}<br>${s.meta.txt}</span>` : `<span><b>${nm}</b><br>（空）</span>`;
     d.onclick = () => {
-      if (mode === 'save') { writeSlot(k); toast('已存檔'); slotPanel('save'); }
+      if (mode === 'save') { let ok = false; try { ok = writeSlot(k); } catch (e) {} if (ok) { slotPanel('save'); toast('已存檔（' + nm + '）'); } else toast('存檔失敗：瀏覽器的儲存空間滿了，請刪掉不用的舊存檔再試'); }
       else if (s) { p.classList.remove('on'); $('#title').classList.remove('on'); startEngine(); chLoadFrom(s); const r = E.restore(s.snap); redraw(); show(r); if (r && ['choice', 'menu'].includes(r.type)) setDisp(s.disp || lastLog()); chSync(); }
     };
     box.appendChild(d);
@@ -236,9 +261,31 @@ function setPanel() {
   function sc() { localStorage.setItem(LS + 'cfg', JSON.stringify(cfg)); }
   p.querySelector('.x').onclick = () => p.classList.remove('on'); p.classList.add('on');
 }
+// t384u：好感度（關係）檢視——只顯示已相遇的人；沒見過的一律「？？？」
+function relPanel() {
+  if (!E || !E.v) return;
+  const v = E.v, p = $('#panel');
+  const stg = x => v['lover_' + x] ? '戀人' : ['初識', '熟悉', '親近', '曖昧'][Math.min(3, v['tier_' + x] || 0)];
+  const met = P.LEADS.filter(x => v['met_' + x]);
+  const unmet = P.LEADS.length - met.length;
+  met.sort((a, b) => (!!v['lover_' + b] - !!v['lover_' + a]) || ((v['tier_' + b] || 0) - (v['tier_' + a] || 0)) || ((v['aff_' + b] || 0) - (v['aff_' + a] || 0)));
+  const l = v.load || 0, nl = met.filter(x => v['lover_' + x]).length;
+  const day = v.day ? `第${['', '一', '二', '三', '四', '五'][v.act] || v.act}幕・第 ${v.day} 天` : '序章';
+  let h = `<button class="x">✕</button><h1>好感度</h1><div class="rel-top"><span>${day}</span><span class="rl">負荷 <b>${l}</b><i class="rb"><i style="width:${Math.min(100, l)}%"></i></i></span><span>戀人 ${nl} 位</span></div><div class="rel">`;
+  met.forEach(x => {
+    const a = v['aff_' + x] || 0, k = Math.max(0, Math.min(5, Math.floor(a / 12))), g = P.GUIDES.includes(x), lv = !!v['lover_' + x];
+    h += `<div class="rc${lv ? ' lv' : ''}"><div class="rn">${P.NAMES[x]}<small>${g ? '嚮導' : '哨兵'}</small><em>${stg(x)}</em></div>`
+      + `<div class="rh">${'♥'.repeat(k)}${'♡'.repeat(5 - k)}<span>好感 ${a}</span></div>`
+      + `<div class="rb"><i style="width:${Math.min(100, Math.round(a / 60 * 100))}%"></i></div>`
+      + (g ? `<div class="rf">疲勞 ${v['gfat_' + x] || 0}${(v['gfat_' + x] || 0) >= 70 ? '（今天不能疏導）' : ''}</div>` : '<div class="rf">哨兵・不能疏導</div>') + '</div>';
+  });
+  for (let i = 0; i < unmet; i++) h += '<div class="rc unk"><div class="rn">？？？</div></div>';
+  h += '</div><p class="rel-note">好感只看得見大概的溫度。還沒遇見的人，名字會在相遇以後出現。</p>';
+  p.innerHTML = h; p.querySelector('.x').onclick = () => p.classList.remove('on'); p.classList.add('on'); p.scrollTop = 0;
+}
 function gameMenu() {
   const m = $('#menu'); m.innerHTML = '<h2>選單</h2>';
-  [['存檔', () => slotPanel('save')], ['讀檔', () => slotPanel('load')], ['對話紀錄', logPanel], ['圖鑑', () => galPanel()], ['設定', setPanel], ['回到標題', toTitle], ['返回遊戲', null]].forEach(([t, f]) => {
+  [['存檔', () => slotPanel('save')], ['讀檔', () => slotPanel('load')], ['對話紀錄', logPanel], ['好感度', relPanel], ['圖鑑', () => galPanel()], ['設定', setPanel], ['回到標題', toTitle], ['返回遊戲', null]].forEach(([t, f]) => {
     const d = document.createElement('div'); d.className = 'it'; d.textContent = t; d.onclick = e => { e.stopPropagation(); m.classList.remove('on'); if (f) f(); else if (cur && cur.type === 'menu') showMenu(cur); else if (cur && cur.type === 'choice') showChoices(cur); }; m.appendChild(d);
   });
   m.classList.add('on');
@@ -246,7 +293,7 @@ function gameMenu() {
 function qOn(q, on) { const b = document.querySelector(`#qbar [data-q=${q}]`); if (b) b.classList.toggle('on', on); }
 document.querySelectorAll('#qbar button').forEach(b => b.addEventListener('click', e => {
   e.stopPropagation(); const q = b.dataset.q;
-  if (q === 'prev') prevChoice(); else if (q === 'save') slotPanel('save'); else if (q === 'load') slotPanel('load'); else if (q === 'log') logPanel(); else if (q === 'menu') gameMenu();
+  if (q === 'prev') prevChoice(); else if (q === 'save') slotPanel('save'); else if (q === 'load') slotPanel('load'); else if (q === 'log') logPanel(); else if (q === 'rel') relPanel(); else if (q === 'menu') gameMenu();
   else if (q === 'auto') { auto = !auto; qOn('auto', auto); if (auto && !typing) advance(); }
   else if (q === 'skip') { skip = !skip; qOn('skip', skip); if (skip) advance(); }
   else if (q === 'hide') { hidden = true; $('#textbox').classList.add('hidden'); $('#qbar').style.display = 'none'; }
@@ -266,7 +313,7 @@ let CH = []; const CH_MAX = 30;
 function chKey(snap) { const p = snap && snap.pending; if (!p) return ''; if (p.type === 'choice') return 'c:' + JSON.stringify(p.at); return 'm:' + p.kind + ':' + (snap.v && snap.v.day) + ':' + (snap.v && snap.v.phase); }
 function chPush() {
   if (!E || !E.pending || !['choice', 'menu'].includes(E.pending.type)) return;
-  const snap = E.snapshot(); snap.disp = dispText(); const k = chKey(snap);
+  const snap = slim(E.snapshot(), 40); snap.disp = dispText(); const k = chKey(snap);
   if (CH.length && CH[CH.length - 1].k === k) { CH[CH.length - 1].snap = snap; chSync(); return; }
   CH.push({ k, snap }); if (CH.length > CH_MAX) CH.splice(0, CH.length - CH_MAX); chSync();
 }
@@ -287,7 +334,6 @@ function prevChoice() {
   const cp = JSON.parse(JSON.stringify(t.snap));
   const p = E.restore(cp);
   redraw(); show(p); if (p && ['choice', 'menu'].includes(p.type)) setDisp(cp.disp); chSync();
-  try { localStorage.setItem(LS + 'ch', JSON.stringify(CH)); } catch (e) {}
   ui.autosave();
 }
 function chSaveInto(o) { o.ch = CH; }
@@ -299,6 +345,7 @@ $('#b-cont').onclick = () => { let best = null; for (let i = 0; i < 5; i++) { co
 $('#b-load').onclick = () => slotPanel('load');
 $('#b-gal').onclick = () => galPanel();
 $('#b-set').onclick = setPanel;
+try { compactSaves(false); } catch (e) {}
 fetch('data/script.json?v=__VER__').then(r => r.json()).then(d => { S = d; toTitle(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 window.__ui = { get E() { return E; }, CH() { return CH; } };

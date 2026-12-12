@@ -116,3 +116,18 @@ html,body{height:100dvh}
 .gal:not(.ends){grid-template-columns:repeat(4,1fr)}
 .gal:not(.ends) div{height:auto;aspect-ratio:16/9;cursor:pointer;justify-content:center;align-items:center;color:#665;font-size:28px}
 #cg.big{z-index:60}
+/* t384u 好感度 */
+.rel-top{display:flex;flex-wrap:wrap;gap:12px 34px;align-items:center;font-size:24px;color:#ddd;margin:4px 0 16px}
+.rel-top .rl{display:inline-flex;align-items:center;gap:10px}.rel-top b{color:#ff6b5e;font-weight:normal}
+.rel-top .rb{width:220px}
+.rb{display:block;height:10px;background:#ffffff1a;border-radius:5px;overflow:hidden}.rb i{display:block;height:100%;background:linear-gradient(90deg,#7a1d18,#ff6b5e)}
+.rel{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.rc{background:#151215;border:1px solid #ffffff22;border-radius:8px;padding:12px 16px}
+.rc.lv{border-color:#ff6b5e88;background:#1d1214}
+.rc.unk{display:flex;align-items:center;justify-content:center;color:#665;min-height:64px}
+.rn{font-size:26px;color:#f3e6e3;display:flex;align-items:baseline;gap:10px}.rn small{font-size:17px;color:#bba}.rn em{margin-left:auto;font-style:normal;font-size:19px;color:#ff8a7e;border:1px solid #ff6b5e66;border-radius:14px;padding:1px 10px}
+.rc.unk .rn{font-size:22px;color:#776}
+.rh{font-size:22px;color:#ff6b5e;margin:6px 0 6px;letter-spacing:2px}.rh span{font-size:18px;color:#ccc;letter-spacing:0;margin-left:10px}
+.rf{font-size:17px;color:#a99;margin-top:6px}
+.rel-note{font-size:18px;color:#998;margin-top:16px}
+#stage.small .rn{font-size:30px}#stage.small .rh{font-size:26px}#stage.small .rf,#stage.small .rh span{font-size:21px}#stage.small .rel-top{font-size:28px}
