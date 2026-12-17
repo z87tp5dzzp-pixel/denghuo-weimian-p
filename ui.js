@@ -33,7 +33,7 @@ function drawSprites() {
 }
 function setCg(id) { const c = $('#cg'); if (id && A.cg(id)) { c.style.backgroundImage = `url(${A.cg(id)})`; c.classList.add('on'); persist.cg[id] = 1; savePersist(); } else c.classList.remove('on'); }
 function hud() {
-  if (!E || !E.v) return; const l = E.v.load; $('#loadbar i').style.width = Math.min(100, l) + '%'; $('#loadnum').textContent = l; $('#loadbox').classList.toggle('hi', l >= 90);
+  if (!E || !E.v) return; const l = E.v.load; $('#loadbar i').style.width = Math.min(100, l) + '%'; $('#loadnum').textContent = l; $('#loadbox').classList.toggle('hi', l >= 90); $('#loadbox').style.visibility = E.v._after ? 'hidden' : '';
   $('#date').textContent = E.v._date || (E.v.day ? `第${['','一','二','三','四','五'][E.v.act] || E.v.act}幕・第 ${E.v.day} 天` : '序章');
 }
 function redraw() { if (!E) return; setBg(E.v._bg); drawSprites(); setCg(E.v._cg); playBgm(E.v._bgm); hud(); }
@@ -73,6 +73,7 @@ function show(ev) {
   if (ev.type === 'card') { $('#namebox').textContent = ''; type('【' + ev.text + '】', 0); return; }
   if (ev.type === 'fx' && ev.fx === 'color') return colorFx(ev.id);
   if (ev.type === 'ending') return endCard(ev);
+  if (ev.type === 'afterend') return afterCard();
   if (ev.type === 'tobe') return endCard({ id: null, title: '待續' });
 }
 function type(t, speed) {
@@ -160,9 +161,36 @@ function colorFx(id) {
   setTimeout(() => f.style.opacity = 0, 2200);
 }
 function endCard(ev) {
-  if (ev.id) { persist.endings[ev.id] = { t: ev.title, d: Date.now() }; savePersist(); }
-  const p = $('#panel'); p.innerHTML = `<div class="endc"><div class="e1">${ev.id ? 'ENDING' : 'TO BE CONTINUED'}</div><div class="e2">${ev.title || ''}</div><button id="endback">回到標題</button></div>`;
+  if (ev.id) {
+    const prev = persist.endings[ev.id] || {};
+    // t391u：記下結局當下的對象，後日談重播時帶入 {n}{m}{s}；回想重播不覆蓋
+    const live = E && E.v && !E.v._replay;
+    const who = live ? [E.v._target, E.v._target2, E.v._target3].filter(x => x && P.NAMES[x]) : prev.who;
+    persist.endings[ev.id] = Object.assign({}, prev, { t: ev.title, d: Date.now() }, who && who.length ? { who } : {}); savePersist();
+  }
+  const asid = ev.id && afterSid(ev.id);
+  const p = $('#panel'); p.innerHTML = `<div class="endc"><div class="e1">${ev.id ? 'ENDING' : 'TO BE CONTINUED'}</div><div class="e2">${ev.title || ''}</div>${asid ? '<button id="endafter" class="afterbtn">閱讀後日談<small>結局之後的故事</small></button>' : ''}<button id="endback">回到標題</button></div>`;
   p.classList.add('on'); $('#endback').onclick = () => { p.classList.remove('on'); toTitle(); };
+  if (asid) $('#endafter').onclick = () => playAfter(ev.id, 'title');
+}
+// ===== t391u 後日談（結局之後的故事）
+const AFTER_GROUPS = [['solo', '單人線'], ['multi', '雙人與多人線'], ['other', '其他結局']];
+const AFTER_MULTI = ['end_trio', 'end_quad', 'end_longtable', 'end_rainbow'];
+function afterSid(eid) { const sid = 'AFTER_' + String(eid).replace(/^end_/, '').toUpperCase(); return S && S.scenes[sid] ? sid : null; }
+function afterGroup(eid) { if (/^end_pair_/.test(eid) || AFTER_MULTI.includes(eid)) return 'multi'; if (P.LEADS.includes(eid.replace(/^end_/, ''))) return 'solo'; return 'other'; }
+let afterBack = 'title';
+function playAfter(eid, back) {
+  const sid = afterSid(eid); if (!sid) return;
+  afterBack = back || 'title';
+  const p = $('#panel'); p.classList.remove('on'); $('#title').classList.remove('on'); $('#cg').classList.remove('on', 'big');
+  CH = []; startEngine(); const ev = E.replayAfter(sid, (persist.endings[eid] || {}).who); redraw(); show(ev); chSync();
+}
+function afterCard() {
+  $('#choices').classList.remove('on'); $('#menu').classList.remove('on');
+  const p = $('#panel'); p.innerHTML = `<div class="endc"><div class="e1">AFTER STORY</div><div class="e2">後日談・完</div>${afterBack === 'gal' ? '<button id="aftergal">回到後日談目錄</button>' : ''}<button id="afterback">回到標題</button></div>`;
+  p.classList.add('on');
+  $('#afterback').onclick = () => { p.classList.remove('on'); toTitle(); };
+  if (afterBack === 'gal') $('#aftergal').onclick = () => { $('#title').classList.add('on'); playBgm('bgm_title_dreams'); galPanel('after'); };
 }
 // ===== save/load
 // t385u：存檔瘦身——舊版每個存檔都塞了 30 份完整快照（含對話紀錄），iPhone Safari 5MB 上限會爆
@@ -193,6 +221,7 @@ function writeSlot(k) {
 }
 function readSlot(k) { try { return JSON.parse(localStorage.getItem(LS + 'save_' + k)); } catch (e) { return null; } }
 function slotPanel(mode) {
+  if (mode === 'save' && E && E.v && E.v._replay) return toast(E.v._after ? '後日談中不能存檔' : '回想中不能存檔'); // t391u：不讓重播狀態蓋掉存檔
   const p = $('#panel'); p.innerHTML = `<button class="x">✕</button><h1>${mode === 'save' ? '存檔' : '讀檔'}</h1><div class="slots"></div>`;
   const box = p.querySelector('.slots');
   const keys = (mode === 'load' ? ['auto0', 'auto1', 'auto2', 'auto3', 'auto4'] : []).concat(Array.from({ length: 24 }, (_, i) => String(i + 1)));
@@ -216,7 +245,7 @@ function logPanel() {
 let galCat = 'all', galWho = '';
 function galPanel(tab) {
   tab = tab || 'cg';
-  const p = $('#panel'); p.innerHTML = `<button class="x">✕</button><h1>圖鑑</h1><div class="tabs"><button data-t="cg">CG</button><button data-t="end">結局</button><button data-t="who">人物</button></div><div class="gal" style="margin-top:14px"></div>`;
+  const p = $('#panel'); p.innerHTML = `<button class="x">✕</button><h1>圖鑑</h1><div class="tabs"><button data-t="cg">CG</button><button data-t="end">結局</button><button data-t="after">後日談</button><button data-t="who">人物</button></div><div class="gal" style="margin-top:14px"></div>`;
   p.querySelectorAll('.tabs button').forEach(b => { b.classList.toggle('on', b.dataset.t === tab); b.onclick = () => galPanel(b.dataset.t); });
   const g = p.querySelector('.gal');
   const head = p.querySelector('h1');
@@ -247,6 +276,15 @@ function galPanel(tab) {
     list.forEach(id => { const d = document.createElement('div'); if (un(id)) { d.style.backgroundImage = `url(${(S.assets.th && S.assets.th[id]) || A.cg(id)})`; d.onclick = () => { const c = $('#cg'); c.style.backgroundImage = `url(${A.cg(id)})`; c.classList.add('on', 'big'); p.classList.remove('on'); const back = () => { c.classList.remove('on', 'big'); c.style.pointerEvents = ''; c.removeEventListener('click', back); p.classList.add('on'); }; c.style.pointerEvents = 'auto'; c.addEventListener('click', back); }; } else d.textContent = '？'; g.appendChild(d); });
   }
   if (tab === 'end') { const all = S.endings || {}; const ids = Object.keys(all); head.textContent = `圖鑑・結局 ${ids.filter(i => persist.endings[i]).length} / ${ids.length}`; g.classList.add('ends'); ids.forEach(id => { const d = document.createElement('div'); if (persist.endings[id]) { d.innerHTML = `${all[id].title || id}<small>點一下回想</small>`; d.onclick = () => { p.classList.remove('on'); $('#title').classList.remove('on'); startEngine(); show(E.replay(all[id].sid)); redraw(); }; } else d.textContent = '？？？'; g.appendChild(d); }); }
+  if (tab === 'after') {
+    const all = S.endings || {}; const ids = Object.keys(all).filter(afterSid); const un = i => !!persist.endings[i];
+    head.textContent = `圖鑑・後日談 ${ids.filter(un).length} / ${ids.length}`; g.classList.add('ends', 'afters');
+    AFTER_GROUPS.forEach(([k, label]) => {
+      const list = ids.filter(i => afterGroup(i) === k); if (!list.length) return;
+      const h = document.createElement('h3'); h.className = 'agh'; h.innerHTML = `${label}<small>${list.filter(un).length} / ${list.length}</small>`; g.appendChild(h);
+      list.forEach(id => { const d = document.createElement('div'); if (un(id)) { const t = (S.scenes[afterSid(id)].title || '').replace(/^後日談・/, ''); d.innerHTML = `${t}<small>結局「${all[id].title || ''}」之後・點一下閱讀</small>`; d.onclick = () => playAfter(id, 'gal'); } else { d.textContent = '？？？'; d.className = 'lock'; } g.appendChild(d); });
+    });
+  }
   if (tab === 'who') P.LEADS.forEach(x => { const d = document.createElement('div'); const known = persist.met[x] || P.PUBLIC.includes(x); d.textContent = known ? P.NAMES[x] + '（' + (P.GUIDES.includes(x) ? '嚮導' : '哨兵') + '）' : '？？？'; g.appendChild(d); });
   p.querySelector('.x').onclick = () => p.classList.remove('on'); p.classList.add('on');
 }

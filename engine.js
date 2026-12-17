@@ -83,6 +83,8 @@ class Engine {
   err(m) { (this.errors = this.errors || []).push(m); if (this.ui.error) this.ui.error(m); }
   // ===== lifecycle
   replay(sid) { this.v = this.newState(); this.v._replay = 1; this.frames = []; this.calls = []; this.tmp = null; this.pending = null; this.play(sid); return this.run(); }
+  // t391u 後日談：結局之後的故事。不存檔（_replay）；人物名稱全開；{n}{m}{s} 由結局當下的對象帶入
+  replayAfter(sid, who) { this.v = this.newState(); this.v._replay = 1; this.v._after = 1; this.v._date = '後日談'; for (const x of LEADS) this.v['met_' + x] = true; const w = Array.isArray(who) ? who : []; if (w[0]) this.v._target = w[0]; if (w[1]) this.v._target2 = w[1]; if (w[2]) this.v._target3 = w[2]; this.frames = []; this.calls = []; this.tmp = null; this.pending = null; this.play(sid); return this.run(); }
   start() { this.v = this.newState(); this.frames = []; this.calls = []; this.tmp = null; this.pending = null; this.play('PROLOGUE'); return this.run(); }
   scene(id) { return id === '_tmp' ? this.tmp : this.S.scenes[id]; }
   play(id) {
@@ -116,7 +118,8 @@ class Engine {
     this.err('run guard'); return { type: 'error' };
   }
   text(t) {
-    return t.replace(/\{n\}/g, NAMES[this.v._target] || '').replace(/\{m\}/g, NAMES[this.v._target2] || '').replace(/\{s\}/g, NAMES[this.v._target3] || '').replace(/\{load\}/g, String(this.v.load));
+    const fb = this.v._after ? '他' : '';
+    return t.replace(/\{n\}/g, NAMES[this.v._target] || fb).replace(/\{m\}/g, NAMES[this.v._target2] || fb).replace(/\{s\}/g, NAMES[this.v._target3] || fb).replace(/\{load\}/g, String(this.v.load));
   }
   label(who) {
     if (this.v.names[who] != null) return this.v.names[who];
@@ -190,6 +193,7 @@ class Engine {
       }
       case 'next_day': fr.i++; v.phase = 'night_done'; return null;
       case 'act': v.act = op.n; fr.i++; return null;
+      case 'after_end': this.frames = []; this.calls = []; this.pending = { type: 'afterend' }; return this.pending;
       case 'end': this.frames = []; this.calls = []; this.pending = { type: 'tobe' }; return this.pending;
       case 'diary': v.diary.push([v.day, op.text]); fr.i++; return null;
       case 'wait': case 'fade': case 'flash': case 'shake': case 'sfx':
