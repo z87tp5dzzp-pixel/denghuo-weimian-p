@@ -273,8 +273,14 @@ class Engine {
       v.day += 1; v._actOpened = false; if (!v.act) v.act = 1; v.phase = 'morning';
       for (const x of GUIDES) v['gfat_' + x] = Math.max(0, (v['gfat_' + x] || 0) - 10);
       v.load = Math.min(130, v.load + DAILY_LOAD);
+      for (const k of Object.keys(v)) if (/^(hh_|nh_)/.test(k) || k === 'hub_q' || k === 'night_q' || k === 'eve_q') delete v[k];
       this.autosave();
       const id = this.mainFor('morning') || (v.day % 2 === 0 ? this.trackNext('house', 'morning') : null) || this.poolPick('morning');
+      // t388u：前一晚叫了誰進房，隔天早上會有「另一個人」的反應（嫉妒、警告、玩笑、同盟）
+      const ln = v._lastNight; delete v._lastNight;
+      const rx = (ln && v.day >= 4 && !(v.day >= 43 && v.day <= 46) && v.day < 68) ? this.freshPick('react_' + ln) : null;
+      if (rx && id) { const d0 = (this.S.scenes[id].ops || []).find(o => o.t === 'date'); this.tmp = { title: this.S.scenes[id].title, meta: {}, ops: (d0 ? [Object.assign({}, d0)] : []).concat([{ t: 'call', id: rx }, { t: 'call', id }]) }; this.play('_tmp'); return null; }
+      if (rx) { this.play(rx); return null; }
       if (id) { this.play(id); return null; }
     }
     if (v.phase === 'morning') {
@@ -289,8 +295,12 @@ class Engine {
       const id = this.mainFor('evening');
       if (id) { this.play(id); v.phase = 'evening_done'; return null; }
       if (v.load >= 100 && this.S.scenes.COLLAPSE) { this.play(this.poolPick('collapse') || 'COLLAPSE'); v.phase = 'evening_done'; return null; }
+      // t388u：燈屋的晚餐桌——兩到四個人同桌的群戲（依旗標與相遇），之後才是疏導
+      const sup = this.freshPick('supper');
+      if (sup) { v.phase = 'supper'; this.play(sup); return null; }
       return this.purifyMenu();
     }
+    if (v.phase === 'supper') { v.phase = 'evening'; return this.purifyMenu(); }
     if (v.phase === 'evening' || v.phase === 'evening_done') {
       v.phase = 'night';
       const id = this.mainFor('night');
@@ -305,22 +315,24 @@ class Engine {
     for (const x of LEADS) {
       if (!this.locOpen(x)) continue;
       const known = this.v['met_' + x] || PUBLIC.includes(x);
-      items.push({ value: x, label: LOC[x].name, sub: known ? NAMES[x] : '（好像有人在）', fresh: !!this.trackNext(x, 'day') });
+      const hint = this.v['hh_' + x];
+      items.push({ value: x, label: LOC[x].name, sub: hint ? '★ ' + hint : (known ? NAMES[x] : '（好像有人在）'), fresh: !!this.trackNext(x, 'day'), hot: !!hint });
     }
+    items.sort((a, b) => (b.hot ? 1 : 0) - (a.hot ? 1 : 0));
     items.push({ value: '_rest', label: '待在燈屋，一個人', sub: '' });
-    this.pending = { type: 'menu', kind: 'hub', title: '白天・要去哪裡？', items }; return this.pending;
+    this.pending = { type: 'menu', kind: 'hub', title: this.v.hub_q ? '白天・' + this.v.hub_q : '白天・要去哪裡？', items }; return this.pending;
   }
   purifyMenu() {
     const items = GUIDES.filter(x => this.v['met_' + x] && !(this.v['away_' + x] >= this.v.day) && !(x === 'arno' && !this.v.a1_arno_truth)).map(x => ({ value: x, label: NAMES[x], sub: '疲勞 ' + (this.v['gfat_' + x] || 0), disabled: (this.v['gfat_' + x] || 0) >= 70, tier: this.v['tier_' + x] }));
-    this.pending = { type: 'menu', kind: 'purify', title: '傍晚・疏導（負荷 ' + this.v.load + '）', items, max: 2 }; return this.pending;
+    this.pending = { type: 'menu', kind: 'purify', title: '傍晚・' + (this.v.eve_q ? this.v.eve_q + '　' : '') + '疏導（負荷 ' + this.v.load + '）', items, max: 2 }; return this.pending;
   }
   nightMenu() {
-    const items = LEADS.filter(x => this.v['met_' + x] && (this.v['tier_' + x] || 0) >= 1 && !(this.v['away_' + x] >= this.v.day)).map(x => ({ value: x, label: NAMES[x], sub: GUIDES.includes(x) ? '嚮導' : '哨兵', fresh: !!this.trackNext(x, 'night') }));
+    const items = LEADS.filter(x => this.v['met_' + x] && (this.v['tier_' + x] || 0) >= 1 && !(this.v['away_' + x] >= this.v.day)).map(x => ({ value: x, label: NAMES[x], sub: (this.v['nh_' + x] ? '★ ' + this.v['nh_' + x] + '・' : '') + (GUIDES.includes(x) ? '嚮導' : '哨兵'), fresh: !!this.trackNext(x, 'night'), hot: !!this.v['nh_' + x] }));
     const lv = items.filter(i => this.v['lover_' + i.value]);
     if (this.v.poly_ok && lv.length >= 2) items.push({ value: '_two', label: '叫兩個人', sub: '三個人的夜', fresh: lv.some(a => lv.some(b => a.value < b.value && this.trackNext('pair_' + a.value + '_' + b.value, 'night'))) });
     if (this.v.poly_ok && lv.length >= 3 && (this.v.act || 1) >= 4) items.push({ value: '_three', label: '叫三個人', sub: '四個人的夜', fresh: false });
     items.push({ value: '_alone', label: '一個人睡', sub: '點燈' });
-    this.pending = { type: 'menu', kind: 'night', title: '夜・簽夜班表：今晚叫誰進房？', items }; return this.pending;
+    this.pending = { type: 'menu', kind: 'night', title: '夜・' + (this.v.night_q ? this.v.night_q + '　' : '') + '今晚叫誰進房？', items }; return this.pending;
   }
   depthOptions(sel) {
     const all = sel.length && sel.every(x => (this.v['tier_' + x] || 0) >= 3);
@@ -334,6 +346,13 @@ class Engine {
       v._target = value;
       const id = this.trackNext(value, 'day') || this.poolPick('day_' + value) || this.poolPick('day_any');
       v['aff_' + value] += 2;
+      const hint = v['hh_' + value];
+      if (hint && id) { // t388u：跟著今天的線索去找他——先一句因由，再接他的那一場
+        v['aff_' + value] += 1; v['clue_' + value] = (v['clue_' + value] || 0) + 1;
+        const bg0 = (this.S.scenes[id].ops || []).find(o => o.t === 'bg');
+        this.tmp = { title: this.S.scenes[id].title, meta: {}, ops: (bg0 ? [Object.assign({}, bg0)] : []).concat([{ t: 'mono', text: hint }, { t: 'call', id }]) };
+        this.play('_tmp'); v.phase = 'day_done'; return this.run();
+      }
       this.play(id); v.phase = 'day_done'; return this.run();
     }
     if (menu === 'purify') {
@@ -390,7 +409,7 @@ class Engine {
         this.pending = { type: 'menu', kind: 'night3', title: '夜・今晚，叫哪三個人？', items, max: 3, min: 3 }; return this.pending;
       }
       if (value === '_alone') { this.play(this.poolPick('night_alone') || 'NIGHT_ALONE'); return this.run(); }
-      v._target = value; v['aff_' + value] += 2;
+      v._target = value; v['aff_' + value] += 2; v._lastNight = value;
       const id = this.trackNext(value, 'night') || this.poolPick('night_' + value) || this.poolPick('night_any');
       this.play(id); return this.run();
     }
@@ -429,7 +448,30 @@ class Engine {
   }
   // ===== 存檔
   snapshot() { return deepClone({ v: this.v, frames: this.frames, calls: this.calls, tmp: this.tmp, pending: this.pending }); }
+  // t388u：劇本改版後，舊存檔若停在被改過的場景中間，修正巢狀路徑（插入台詞造成的位移）；修不好就從該場景開頭重播
+  repairStack(frames) {
+    if (!frames || !frames.length) return frames;
+    const sid = frames[0].sid; const sc = this.scene(sid);
+    if (!sc) return [];
+    const okAt = (ops, oi, b) => { const op = ops && ops[oi]; if (!op) return false; if (op.t === 'if') return b === -1 ? Array.isArray(op.else) : !!op.br[b]; if (op.t === 'choice') return !!op.opts[b]; return false; };
+    const sub = (op, b) => op.t === 'if' ? (b === -1 ? op.else : op.br[b][1]) : op.opts[b].ops;
+    let ops = sc.ops; const fixed = [];
+    const deepest = frames[frames.length - 1].path || [];
+    for (let lv = 0; lv < deepest.length; lv++) {
+      let [oi, b] = deepest[lv]; let hit = okAt(ops, oi, b) ? 0 : null;
+      if (hit === null) for (const d of [1, -1, 2, -2, 3, -3]) if (okAt(ops, oi + d, b)) { hit = d; break; }
+      if (hit === null) return [{ sid, path: [], i: 0 }];
+      oi += hit; fixed.push([oi, b]);
+      const fr = frames.find(f => (f.path || []).length === lv); if (fr && hit) fr.i += hit;
+      ops = sub(ops[oi], b);
+    }
+    for (const fr of frames) { const n = (fr.path || []).length; fr.path = fixed.slice(0, n); fr.sid = sid; }
+    return frames;
+  }
   restore(s) { const d = deepClone(s); this.v = d.v; this.frames = d.frames; this.calls = d.calls; this.tmp = d.tmp; this.pending = d.pending;
+    try { this.frames = this.repairStack(this.frames); this.calls = (this.calls || []).map(c => this.repairStack(c)).filter(c => c && c.length); }
+    catch (e) { this.frames = this.frames && this.frames.length ? [{ sid: this.frames[0].sid, path: [], i: 0 }] : []; }
+    if (this.pending && this.pending.type === 'choice') { const fr = this.frames[this.frames.length - 1]; let ok = false; try { const op = fr && this.opsAt(fr)[fr.i]; ok = !!(op && op.t === 'choice'); } catch (e) {} if (!ok) this.pending = null; }
     if (this.pending && this.pending.type === 'tobe') this.pending = null; // 舊版「待續」存檔：新幕已上線就接著玩
     return this.pending || this.run(); }
   autosave() { if (this.ui.autosave) this.ui.autosave(); }

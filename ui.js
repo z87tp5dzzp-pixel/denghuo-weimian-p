@@ -112,7 +112,7 @@ function showMenu(ev) {
   const grid = document.createElement('div'); grid.className = 'grid'; m.appendChild(grid);
   const sel = [];
   ev.items.forEach(it => {
-    const d = document.createElement('div'); d.className = 'it' + (it.disabled ? ' dis' : '');
+    const d = document.createElement('div'); d.className = 'it' + (it.disabled ? ' dis' : '') + (it.hot ? ' hot' : '');
     d.innerHTML = `${it.label}${it.fresh ? '<span class="dot">●</span>' : ''}<small>${it.sub || ''}</small>`;
     d.onclick = e => {
       e.stopPropagation(); if (it.disabled) return;

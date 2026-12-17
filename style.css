@@ -35,6 +35,8 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:"Ping
 #menu .it small{display:block;font-size:18px;color:#bba;margin-top:2px}
 #menu .it.sel{background:#4a1a1d;border-color:#ff6b5e}
 #menu .it.dis{opacity:.35}
+#menu .it.hot{border-color:#ff6b5e;background:#2a1013ee}
+#menu .it.hot small{color:#f3c9c4}
 #menu .it .dot{color:#ff6b5e;margin-left:6px}
 #menu .row{display:flex;gap:12px;margin-top:8px}
 #menu .row button{font-size:24px;padding:10px 30px;background:#c8322b;color:#fff;border:0;border-radius:5px}
