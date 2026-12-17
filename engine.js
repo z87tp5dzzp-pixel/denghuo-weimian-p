@@ -87,10 +87,13 @@ class Engine {
   replayAfter(sid, who) { this.v = this.newState(); this.v._replay = 1; this.v._after = 1; this.v._date = '後日談'; for (const x of LEADS) this.v['met_' + x] = true; const w = Array.isArray(who) ? who : []; if (w[0]) this.v._target = w[0]; if (w[1]) this.v._target2 = w[1]; if (w[2]) this.v._target3 = w[2]; this.frames = []; this.calls = []; this.tmp = null; this.pending = null; this.play(sid); return this.run(); }
   start() { this.v = this.newState(); this.frames = []; this.calls = []; this.tmp = null; this.pending = null; this.play('PROLOGUE'); return this.run(); }
   scene(id) { return id === '_tmp' ? this.tmp : this.S.scenes[id]; }
+  clearStage() { const v = this.v; if (!v) return; const had = (v._spr && Object.keys(v._spr).length) || v._cg; v._spr = {}; v._cg = null; if (had && this.ui.stage) this.ui.stage(); }
   play(id) {
     const sc = this.scene(id);
     if (!sc) { this.err('no scene ' + id); return; }
     if (id !== '_tmp') this.v.seen[id] = true;
+    // t396u：不是被 @call 進來的場景＝新的一場戲 → 清掉上一場殘留的立繪與 CG（避免「不是他的戲份他上場了」）
+    if (!this.calls.length) this.clearStage();
     this.frames = [{ sid: id, path: [], i: 0 }];
     if (this.ui.sceneStart) this.ui.sceneStart(id, sc);
   }
@@ -106,6 +109,7 @@ class Engine {
       if (this.pending) return this.pending;
       if (!this.frames.length) {
         if (this.calls.length) { const c = this.calls.pop(); this.frames = c; continue; }
+        this.clearStage(); // t396u：一場戲演完回到選單／下一時段時，人物退場
         const e = this.advance(); if (e) return e; continue;
       }
       const fr = this.frames[this.frames.length - 1];

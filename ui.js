@@ -22,7 +22,7 @@ function playBgm(id) { bgmWant = id; const src = id && A.bgm(id); if (!src) { au
 document.addEventListener('touchend', () => { if (bgmWant && audio.paused) audio.play().catch(() => {}); }, { passive: true });
 // render visual state
 function setBg(id) { const src = id && A.bg(id); const a = $('#bg'), b = $('#bg2'); b.style.backgroundImage = src ? `url(${src})` : 'none'; b.style.opacity = 1; setTimeout(() => { a.style.backgroundImage = b.style.backgroundImage; b.style.opacity = 0; }, 450); }
-const POS = { left: 18, center: 50, right: 82, far: 92, l: 30, r: 70 };
+const POS = { left: 20, center: 50, right: 80, far: 90, l: 32, r: 68 }; // t396u：左右略往內收，寬立繪不再被切邊
 function drawSprites() {
   const box = $('#sprites'); box.innerHTML = ''; const sp = (E && E.v._spr) || {};
   for (const [id, [outfit, pos]] of Object.entries(sp)) {
@@ -50,7 +50,7 @@ const ui = {
     else if (op.t === 'fade') { const f = $('#fxlayer'); f.style.background = op.k === 'white' ? '#fff' : '#000'; f.style.opacity = op.k === 'in' ? 0 : 1; if (op.k !== 'in') setTimeout(() => f.style.opacity = 0, 700); }
     return null;
   },
-  hud, sceneStart() {}, met(id) { persist.met[id] = 1; savePersist(); },
+  hud, sceneStart() {}, stage() { drawSprites(); setCg(E && E.v ? E.v._cg : null); }, met(id) { persist.met[id] = 1; savePersist(); },
   autosave() { if (E && E.v && E.v._replay) return; try { const k = (parseInt(localStorage.getItem(LS + 'aidx') || '0') + 1) % 5; localStorage.setItem(LS + 'aidx', k); writeSlot('auto' + k); } catch (e) {} },
   error(m) { console.warn(m); }, color: true,
 };
